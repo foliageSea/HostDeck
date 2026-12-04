@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { computed, h, type Component } from 'vue'
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Checkmark,
   Grid,
   Help,
   List,
@@ -11,10 +13,11 @@ import {
   SortDescending,
 } from '@vicons/carbon'
 import { Columns3 } from '@lucide/vue'
+import type { DropdownDividerOption, DropdownOption } from 'naive-ui'
 import type { FileSortKey, FileViewMode } from '@/stores/file'
 import { useSettingsStore } from '@/stores/settings'
 
-defineProps<{
+const props = defineProps<{
   canGoBack: boolean
   canGoForward: boolean
   search: string
@@ -34,12 +37,58 @@ const emit = defineEmits<{
   'update:viewMode': [value: FileViewMode]
 }>()
 
+const viewModes: Record<FileViewMode, { label: string; icon: Component; next: FileViewMode }> = {
+  columns: { label: '分栏视图', icon: Columns3, next: 'list' },
+  list: { label: '列表视图', icon: List, next: 'grid' },
+  grid: { label: '网格视图', icon: Grid, next: 'columns' },
+}
+
+const viewModeHint = computed(() => {
+  const current = viewModes[props.viewMode]
+  return '当前：' + current.label + '，点击切换到' + viewModes[current.next].label
+})
+
+function cycleViewMode() {
+  emit('update:viewMode', viewModes[props.viewMode].next)
+}
+
 const settingsStore = useSettingsStore()
-const sortOptions: { label: string; value: FileSortKey }[] = [
-  { label: '名称', value: 'name' },
-  { label: '大小', value: 'size' },
-  { label: '修改时间', value: 'modifyTime' },
-]
+const sortFields = [
+  { label: '名称', key: 'name' },
+  { label: '大小', key: 'size' },
+  { label: '修改时间', key: 'modifyTime' },
+] as const satisfies readonly { label: string; key: FileSortKey }[]
+
+function sortOption(label: string, key: string, selected: boolean): DropdownOption {
+  return {
+    key,
+    label: () => h('span', { class: 'flex items-center justify-between gap-[16px]' }, [
+      label,
+      selected ? h(Checkmark, { class: 'h-[16px] w-[16px] opacity-65', 'aria-hidden': 'true' }) : null,
+    ]),
+    props: {
+      role: 'menuitemradio',
+      'aria-checked': selected,
+    },
+  }
+}
+
+const sortOptions = computed<(DropdownOption | DropdownDividerOption)[]>(() => [
+  ...sortFields.map(({ label, key }) => sortOption(label, key, props.sortKey === key)),
+  { type: 'divider', key: 'sort-divider' },
+  sortOption('升序', 'asc', props.sortDirection === 'asc'),
+  sortOption('降序', 'desc', props.sortDirection === 'desc'),
+])
+
+function selectSortOption(key: string | number) {
+  if (key === 'asc' || key === 'desc') {
+    if (key !== props.sortDirection) emit('toggleSortDirection')
+    return
+  }
+
+  const field = sortFields.find((option) => option.key === key)
+  if (field && field.key !== props.sortKey) emit('update:sortKey', field.key)
+}
 </script>
 
 <template>
@@ -92,68 +141,38 @@ const sortOptions: { label: string; value: FileSortKey }[] = [
         :value="search"
         placeholder="搜索当前目录"
         clearable
-        class="w-[min(240px,60vw)]"
+        style="width: min(160px, 45vw); max-width: 160px; min-width: 0"
         @update:value="(value: string) => emit('update:search', value)"
       />
-      <NSelect
-        :value="sortKey"
+      <NDropdown
+        trigger="click"
+        placement="bottom-end"
+        size="small"
         :options="sortOptions"
-        class="w-[116px] flex-none"
-        @update:value="(value: FileSortKey) => emit('update:sortKey', value)"
-      />
-      <NTooltip>
-        <template #trigger>
-          <NButton quaternary @click="emit('toggleSortDirection')">
-            <template #icon>
-              <NIcon>
-                <SortAscending v-if="sortDirection === 'asc'" />
-                <SortDescending v-else />
-              </NIcon>
-            </template>
-          </NButton>
-        </template>
-        {{ sortDirection === 'asc' ? '升序' : '降序' }}
-      </NTooltip>
+        :menu-props="() => ({ role: 'menu', 'aria-label': '排序' })"
+        @select="selectSortOption"
+      >
+        <NButton quaternary aria-label="排序" aria-haspopup="menu">
+          <template #icon>
+            <NIcon :size="18" aria-hidden="true">
+              <SortAscending v-if="sortDirection === 'asc'" />
+              <SortDescending v-else />
+            </NIcon>
+          </template>
+        </NButton>
+      </NDropdown>
       <div class="flex items-center gap-[8px]">
         <NTooltip>
           <template #trigger>
-            <NButton
-              quaternary
-              :type="viewMode === 'columns' ? 'primary' : 'default'"
-              @click="emit('update:viewMode', 'columns')"
-            >
-              <template #icon><Columns3 :size="18" /></template>
+            <NButton quaternary :aria-label="viewModeHint" @click="cycleViewMode">
+              <template #icon>
+                <NIcon :size="18" aria-hidden="true">
+                  <component :is="viewModes[viewMode].icon" />
+                </NIcon>
+              </template>
             </NButton>
           </template>
-          分栏视图
-        </NTooltip>
-        <NTooltip>
-          <template #trigger>
-            <NButton
-              quaternary
-              :type="viewMode === 'list' ? 'primary' : 'default'"
-              @click="emit('update:viewMode', 'list')"
-            >
-              <template #icon
-                ><NIcon><List /></NIcon
-              ></template>
-            </NButton>
-          </template>
-          列表视图
-        </NTooltip>
-        <NTooltip>
-          <template #trigger>
-            <NButton
-              quaternary
-              :type="viewMode === 'grid' ? 'primary' : 'default'"
-              @click="emit('update:viewMode', 'grid')"
-            >
-              <template #icon
-                ><NIcon><Grid /></NIcon
-              ></template>
-            </NButton>
-          </template>
-          网格视图
+          {{ viewModeHint }}
         </NTooltip>
         <NPopover trigger="hover" placement="bottom-end">
           <template #trigger>
