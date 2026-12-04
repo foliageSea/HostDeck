@@ -604,9 +604,14 @@ onMounted(async () => {
         <button v-else type="button" class="lock-screen-connect" @click="openCreateServerModal">
           添加主机 <Plus :size="17" />
         </button>
-        <button type="button" class="lock-screen-manage" @click="serverManagerVisible = true">
+        <div
+          class="lock-screen-manage"
+          role="button"
+          aria-haspopup="dialog"
+          @click="serverManagerVisible = true"
+        >
           主机管理
-        </button>
+        </div>
       </section>
       <button
         v-if="accessStore.enabled"
@@ -984,7 +989,6 @@ onMounted(async () => {
   opacity: 1;
 }
 .lock-screen-connect:focus-visible,
-.lock-screen-manage:focus-visible,
 .lock-screen-logout:focus-visible {
   outline: 2px solid white;
   outline-offset: 4px;
