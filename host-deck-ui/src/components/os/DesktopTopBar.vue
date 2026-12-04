@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, ref } from 'vue'
-import { useFullscreen } from '@vueuse/core'
 import {
   ApplicationWeb,
   Information,
-  ListChecked,
   Logout,
-  Maximize,
-  Minimize,
   Moon,
   Settings,
   Sun,
@@ -17,6 +13,7 @@ import type { DropdownOption } from 'naive-ui'
 import { getUiApi } from '@/lib/ui'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import CopyableText from '@/components/common/CopyableText.vue'
+import TaskCenterIcon from '@/components/common/TaskCenterIcon.vue'
 import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
@@ -28,11 +25,6 @@ const sshStore = useSshStore()
 const desktopStore = useDesktopStore()
 const uploadCenterStore = useUploadCenterStore()
 const aboutVisible = ref(false)
-const {
-  isFullscreen,
-  isSupported: isFullscreenSupported,
-  toggle: toggleFullscreen,
-} = useFullscreen()
 const appVersion = __APP_VERSION__
 const now = ref(new Date())
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
@@ -42,18 +34,6 @@ const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
 let clockTimer: number | null = null
 
 const currentTime = computed(() => timeFormatter.format(now.value))
-const fullscreenLabel = computed(() => {
-  if (!isFullscreenSupported.value) return '当前浏览器不支持网页全屏'
-  return isFullscreen.value ? '退出网页全屏' : '进入网页全屏'
-})
-
-async function handleFullscreenToggle() {
-  try {
-    await toggleFullscreen()
-  } catch {
-    getUiApi().message.error('切换网页全屏失败，请检查浏览器权限。')
-  }
-}
 
 function updateClock() {
   now.value = new Date()
@@ -305,7 +285,7 @@ function disconnect() {
             >
               <template #icon>
                 <NIcon :size="14">
-                  <ListChecked />
+                  <TaskCenterIcon />
                 </NIcon>
               </template>
             </NButton>
@@ -314,26 +294,13 @@ function disconnect() {
         </NTooltip>
       </NBadge>
 
-      <NTooltip placement="bottom">
-        <template #trigger>
-          <NButton
-            size="small"
-            quaternary
-            circle
-            :disabled="!isFullscreenSupported"
-            :aria-label="fullscreenLabel"
-            @click="handleFullscreenToggle"
-          >
-            <template #icon>
-              <NIcon :size="14">
-                <component :is="isFullscreen ? Minimize : Maximize" />
-              </NIcon>
-            </template>
-          </NButton>
+      <NButton size="small" quaternary circle @click="settingsStore.toggleTheme">
+        <template #icon>
+          <NIcon :size="14">
+            <component :is="settingsStore.isDark ? Sun : Moon" />
+          </NIcon>
         </template>
-        {{ fullscreenLabel }}
-      </NTooltip>
-
+      </NButton>
       <NButton
         size="small"
         quaternary
@@ -345,13 +312,6 @@ function disconnect() {
         <template #icon>
           <NIcon :size="14">
             <Logout />
-          </NIcon>
-        </template>
-      </NButton>
-      <NButton size="small" quaternary circle @click="settingsStore.toggleTheme">
-        <template #icon>
-          <NIcon :size="14">
-            <component :is="settingsStore.isDark ? Sun : Moon" />
           </NIcon>
         </template>
       </NButton>
