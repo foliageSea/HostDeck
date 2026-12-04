@@ -16,7 +16,6 @@ import {
 } from '@lucide/vue'
 import { authApi, type ConnectParams } from '@/api/auth'
 import { useLoginConnection } from '@/hooks/useLoginConnection'
-import BrandLogo from '@/components/common/BrandLogo.vue'
 import LoginClock from './LoginClock.vue'
 import LoginHostSwitcher from './LoginHostSwitcher.vue'
 import type { SavedServer, ServerUpdatePayload } from '@/api/server'
@@ -626,18 +625,7 @@ onMounted(async () => {
       style="width: min(560px, 94vw); max-height: calc(100dvh - 96px)"
       :content-style="{ overflowY: 'auto' }"
     >
-      <div class="mb-[22px] flex items-center justify-between gap-[16px]">
-        <div class="flex min-w-0 items-center gap-[12px]">
-          <div class="login-brand-icon flex-none" aria-hidden="true">
-            <BrandLogo :size="46" />
-          </div>
-          <h2
-            class="m-0 truncate font-bold"
-            :class="settingsStore.isDark ? 'text-[#f8fafc]' : 'text-[#0f172a]'"
-          >
-            HostDeck
-          </h2>
-        </div>
+      <template #header-extra>
         <NSpace :wrap="false" :size="10" align="center">
           <NTooltip>
             <template #trigger>
@@ -662,7 +650,7 @@ onMounted(async () => {
             刷新
           </NTooltip>
         </NSpace>
-      </div>
+      </template>
 
       <NEmpty v-if="sshStore.savedServers.length === 0" description="暂无服务器配置" size="large">
         <template #extra>
@@ -1070,18 +1058,6 @@ onMounted(async () => {
   color: #1d4ed8;
   background: rgba(147, 197, 253, 0.32);
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.14);
-}
-
-.login-brand-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  place-items: center;
-}
-
-.login-brand-icon .brand-logo {
-  width: 46px;
-  height: 46px;
 }
 
 @keyframes panel-shake {
