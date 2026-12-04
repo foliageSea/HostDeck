@@ -665,15 +665,15 @@ onMounted(async () => {
           <div
             v-for="server in sshStore.savedServers"
             :key="server.id ?? `${server.host}-${server.port}`"
-            class="app-radius-card group server-list-item flex cursor-pointer items-center justify-between gap-[12px] rounded-[18px] border border-transparent px-[16px] py-[13px] text-left transition-[transform,background-color] duration-[180ms] ease-in-out hover:translate-y-[-2px] lt-sm:items-start"
+            class="app-radius-card group server-list-item flex cursor-pointer items-center justify-between gap-[12px] rounded-[18px] border border-transparent px-[16px] py-[13px] text-left lt-sm:items-start"
             :class="[
               settingsStore.isDark
                 ? server.id === selectedServerId
                   ? 'bg-[rgba(30,41,59,0.62)]'
-                  : 'bg-[rgba(15,23,42,0.34)] hover:bg-[rgba(30,41,59,0.62)]'
+                  : 'bg-[rgba(15,23,42,0.34)]'
                 : server.id === selectedServerId
                   ? 'bg-[rgba(255,255,255,0.78)]'
-                  : 'bg-[rgba(255,255,255,0.46)] hover:bg-[rgba(255,255,255,0.78)]',
+                  : 'bg-[rgba(255,255,255,0.46)]',
             ]"
             @click="applyServer(server)"
           >
