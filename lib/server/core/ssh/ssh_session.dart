@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 
 import 'ssh_connection_handle.dart';
@@ -14,6 +16,7 @@ class SshSession implements SshConnectionHandle {
   @override
   final SshOperationLimiter operationLimiter;
   final StreamController<String> _outputController;
+  final _shellOutputSubscriptions = <StreamSubscription<Uint8List>>[];
   SftpClient? _sftpClient;
   Future<SftpClient>? _sftpInitFuture;
   bool _isClosed = false;
@@ -55,9 +58,22 @@ class SshSession implements SshConnectionHandle {
     SshOperationLimiter? operationLimiter,
     this.shell,
     StreamController<String>? outputController,
+    void Function()? onShellOutput,
   }) : operationLimiter =
            operationLimiter ?? SshOperationLimiter(maxConcurrentOperations: 4),
-       _outputController = outputController ?? StreamController.broadcast();
+       _outputController = outputController ?? StreamController.broadcast() {
+    final shell = this.shell;
+    if (shell == null) return;
+
+    void forwardOutput(Uint8List data) {
+      if (_isClosed || _outputController.isClosed) return;
+      onShellOutput?.call();
+      _outputController.add(utf8.decode(data));
+    }
+
+    _shellOutputSubscriptions.add(shell.stdout.listen(forwardOutput));
+    _shellOutputSubscriptions.add(shell.stderr.listen(forwardOutput));
+  }
 
   Future<void> close() async {
     if (_isClosed) {
@@ -65,12 +81,20 @@ class SshSession implements SshConnectionHandle {
     }
 
     _isClosed = true;
-    _sftpClient?.close();
-    shell?.close();
-    // Do not close client here, as it may be shared across sessions
-    // client.close();
-    if (!_outputController.isClosed) {
-      await _outputController.close();
+    try {
+      // Closing the shell does not flush already queued output callbacks.
+      await Future.wait(_shellOutputSubscriptions.map((sub) => sub.cancel()));
+    } finally {
+      _shellOutputSubscriptions.clear();
+      try {
+        _sftpClient?.close();
+        shell?.close();
+        // Do not close the client; it may be shared across sessions.
+      } finally {
+        if (!_outputController.isClosed) {
+          await _outputController.close();
+        }
+      }
     }
   }
 }

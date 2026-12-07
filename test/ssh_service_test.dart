@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:test/test.dart';
@@ -42,6 +43,40 @@ void main() {
         await subscription.cancel();
         await server.close();
       }
+    },
+  );
+
+  test(
+    'closing a shell cancels both output streams before closing it',
+    () async {
+      final shell = _FakeShell();
+      final service = _serviceWithClient(_FakeSshClient(session: shell));
+      final connectionId = await service.connect(
+        host: 'example.com',
+        port: 22,
+        username: 'user',
+      );
+      addTearDown(() => service.disconnect(connectionId));
+      final session = await service.createShell(
+        connectionId,
+        purpose: SshSessionPurpose.terminal,
+      );
+      final output = expectLater(
+        session.output,
+        emitsInOrder(['out', 'err', emitsDone]),
+      );
+      shell.stdoutController.add(Uint8List.fromList('out'.codeUnits));
+      shell.stderrController.add(Uint8List.fromList('err'.codeUnits));
+      await Future<void>.delayed(Duration.zero);
+
+      // Queue chunks in both streams immediately before closing the session.
+      shell.stdoutController.add(Uint8List.fromList('late out'.codeUnits));
+      shell.stderrController.add(Uint8List.fromList('late err'.codeUnits));
+      await service.closeSession(session.id);
+      await output;
+
+      expect(shell.hadOutputListenersAtClose, isFalse);
+      expect(service.getSession(session.id), isNull);
     },
   );
 
@@ -259,7 +294,16 @@ class _FakeSshClient implements SSHClient {
   bool _isClosed = false;
   int closeCount = 0;
 
-  _FakeSshClient({this.authenticationError, this.authentication});
+  final SSHSession? session;
+
+  _FakeSshClient({this.authenticationError, this.authentication, this.session});
+
+  @override
+  Future<SSHSession> shell({
+    SSHPtyConfig? pty = const SSHPtyConfig(),
+    SSHX11Config? x11,
+    Map<String, String>? environment,
+  }) async => session!;
 
   @override
   Future<void> get authenticated =>
@@ -281,6 +325,29 @@ class _FakeSshClient implements SSHClient {
     if (!_done.isCompleted) {
       _done.complete();
     }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeShell implements SSHSession {
+  final stdoutController = StreamController<Uint8List>();
+  final stderrController = StreamController<Uint8List>();
+  bool? hadOutputListenersAtClose;
+
+  @override
+  Stream<Uint8List> get stdout => stdoutController.stream;
+
+  @override
+  Stream<Uint8List> get stderr => stderrController.stream;
+
+  @override
+  void close() {
+    hadOutputListenersAtClose =
+        stdoutController.hasListener || stderrController.hasListener;
+    unawaited(stdoutController.close());
+    unawaited(stderrController.close());
   }
 
   @override

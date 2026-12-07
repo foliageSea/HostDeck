@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -347,17 +346,6 @@ class SshService {
       ).run(() => client.shell(pty: SSHPtyConfig(width: 80, height: 24)));
 
       final sessionId = _generateId();
-      final outputController = StreamController<String>.broadcast();
-
-      // Pipe shell output to controller
-      shell.stdout.listen((data) {
-        touch(connectionId);
-        outputController.add(utf8.decode(data));
-      });
-      shell.stderr.listen((data) {
-        touch(connectionId);
-        outputController.add(utf8.decode(data));
-      });
 
       final session = SshSession(
         id: sessionId,
@@ -365,7 +353,7 @@ class SshService {
         client: client,
         operationLimiter: _operationLimiterFor(connectionId),
         shell: shell,
-        outputController: outputController,
+        onShellOutput: () => touch(connectionId),
       );
 
       _sessions[sessionId] = session;
