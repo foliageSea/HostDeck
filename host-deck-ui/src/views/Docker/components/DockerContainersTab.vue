@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Box, ChevronDown, Ellipsis, LogIn, RefreshCw, Searc
 import type { DockerContainer } from '@/api/docker'
 import CopyableText from '@/components/common/CopyableText.vue'
 import type { DockerViewController } from '../hooks/useDockerView'
-import { getContainerStatusPresentation } from '../hooks/dockerViewHelpers'
+import { getContainerStatusPresentation, parseContainerHostPort } from '../hooks/dockerViewHelpers'
 import { useContainerListStats } from '../hooks/useContainerListStats'
 import DockerTabToolbar from './DockerTabToolbar.vue'
 import { parseDockerHttpPort } from '../hooks/dockerPortForward'
@@ -137,13 +137,21 @@ function getContainerRowMoreActionOptions(container: DockerContainer) {
 }
 
 function getContainerPortOptions(container: DockerContainer) {
-  return container.ports.map((port) => ({ key: `port:${port}`, label: port }))
+  return container.ports.map((port) => ({
+    key: `port:${port}`,
+    label: port,
+    disabled: !parseContainerHostPort(port),
+  }))
 }
 
 function handleContainerRowMoreAction(container: DockerContainer, key: string) {
   if (key.startsWith('port:')) {
+    const port = key.slice('port:'.length)
+    if (!parseContainerHostPort(port)) {
+      return
+    }
     selectedPortContainer.value = container
-    selectedPort.value = key.slice('port:'.length)
+    selectedPort.value = port
     forwardedUrl.value = null
     portActionVisible.value = true
     return

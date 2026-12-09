@@ -201,6 +201,10 @@ export function getComposeServiceStatusType(service: DockerComposeService) {
 }
 
 export function parseContainerHostPort(portText: string) {
+  if (!portText.includes('->')) {
+    return null
+  }
+
   const hostSide = portText.split('->')[0]?.trim() ?? ''
   if (!hostSide || hostSide.includes('/')) {
     return null

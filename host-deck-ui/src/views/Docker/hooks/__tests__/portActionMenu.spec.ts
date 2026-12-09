@@ -15,16 +15,19 @@ const Slot = defineComponent({ template: '<div><slot /></div>' })
 const wrappers: Array<{ unmount(): void }> = []
 afterEach(() => { wrappers.splice(0).forEach((wrapper) => wrapper.unmount()); vi.resetAllMocks() })
 
-function mountMenu() {
-  const container = { id: 'web', name: 'web', state: 'running', status: 'Up', ports: ['0.0.0.0:5099->5099/tcp'], networks: [] }
+function mountTab(ports = ['0.0.0.0:5099->5099/tcp']) {
+  const container = { id: 'web', name: 'web', state: 'running', status: 'Up', ports, networks: [] }
   const controller = {
     containers: [container], containerTotal: 1, containerPagination: {},
     getContainerPortUrl: () => 'http://host:5099', isContainerPortPinned: () => false,
     formatTime: () => '',
   } as unknown as DockerViewController
+  const Modal = defineComponent({
+    name: 'NModal', props: ['show'], template: '<div><slot /><slot name="action" /></div>',
+  })
   const view = shallowMount(DockerContainersTab, { props: { controller }, global: { stubs: {
     NDropdown: Dropdown, NTooltip: { template: '<div><slot name="trigger" /></div>' },
-    NModal: { template: '<div><slot /><slot name="action" /></div>' },
+    NModal: Modal,
     NSpace: Slot, NButton: Slot, NTag: Slot, NSwitch: true, NPagination: true,
     NEmpty: true, NInput: true, NSelect: true, NIcon: true,
   } } })
@@ -32,9 +35,14 @@ function mountMenu() {
   const portDropdown = view.findAllComponents(Dropdown).find((item) =>
     item.props('options')?.some((option: { key: string }) => option.key.startsWith('port:')),
   )!
-  portDropdown.vm.$emit('select', 'port:0.0.0.0:5099->5099/tcp')
   const options = () => view.findAllComponents(Dropdown).flatMap((item) => item.props('options') ?? []) as Array<{ key: string; label: string; disabled?: boolean }>
-  return { view, options }
+  return { view, portDropdown, modal: view.findComponent(Modal), options }
+}
+
+function mountMenu() {
+  const mounted = mountTab()
+  mounted.portDropdown.vm.$emit('select', 'port:0.0.0.0:5099->5099/tcp')
+  return mounted
 }
 
 describe('Docker port menu loads saved forwards when opened', () => {
@@ -64,5 +72,23 @@ describe('Docker port menu loads saved forwards when opened', () => {
     resolve([])
     await flushPromises()
     expect(options().find((option) => option.key === 'create-forward')).toMatchObject({ label: '创建 HTTP 转发', disabled: false })
+  })
+
+  it('disables unmapped ports in the dropdown and ignores selecting them', async () => {
+    const { portDropdown, modal } = mountTab([
+      '5554/tcp',
+      '127.0.0.1:15555->5555/tcp',
+      '8554/tcp',
+    ])
+    expect(portDropdown.props('options')).toEqual([
+      { key: 'port:5554/tcp', label: '5554/tcp', disabled: true },
+      { key: 'port:127.0.0.1:15555->5555/tcp', label: '127.0.0.1:15555->5555/tcp', disabled: false },
+      { key: 'port:8554/tcp', label: '8554/tcp', disabled: true },
+    ])
+
+    portDropdown.vm.$emit('select', 'port:5554/tcp')
+    await flushPromises()
+    expect(modal.props('show')).toBe(false)
+    expect(list).not.toHaveBeenCalled()
   })
 })
