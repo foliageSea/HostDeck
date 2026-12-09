@@ -131,7 +131,7 @@ watch(() => props.connectionId, loadConfiguration)
       <NInput
         v-model:value="mirrorsText"
         type="textarea"
-        placeholder="https://mirror.example.com"
+        placeholder="请输入镜像加速地址"
         :autosize="{ minRows: 4, maxRows: 8 }"
       />
       <div class="section-actions">
@@ -156,21 +156,21 @@ watch(() => props.connectionId, loadConfiguration)
           <NInput
             v-model:value="proxy.httpProxy"
             :disabled="!proxy.enabled"
-            placeholder="http://127.0.0.1:7890"
+            placeholder="请输入 HTTP 代理"
           />
         </NFormItem>
         <NFormItem label="HTTPS 代理" :show-feedback="false">
           <NInput
             v-model:value="proxy.httpsProxy"
             :disabled="!proxy.enabled"
-            placeholder="http://127.0.0.1:7890"
+            placeholder="请输入 HTTPS 代理"
           />
         </NFormItem>
         <NFormItem label="不代理的地址" :show-feedback="false">
           <NInput
             v-model:value="proxy.noProxy"
             :disabled="!proxy.enabled"
-            placeholder="localhost,127.0.0.1"
+            placeholder="请输入不代理的地址"
           />
         </NFormItem>
       </div>
@@ -209,13 +209,13 @@ watch(() => props.connectionId, loadConfiguration)
         >
           <div class="registry-main-grid">
             <NFormItem label="仓库地址" :show-feedback="false">
-              <NInput v-model:value="registry.address" placeholder="https://registry.example.com" />
+              <NInput v-model:value="registry.address" placeholder="请输入仓库地址" />
             </NFormItem>
             <NFormItem label="仓库名称" :show-feedback="false">
-              <NInput v-model:value="registry.name" placeholder="生产仓库" />
+              <NInput v-model:value="registry.name" placeholder="请输入仓库名称" />
             </NFormItem>
             <NFormItem label="命名空间" :show-feedback="false">
-              <NInput v-model:value="registry.namespace" placeholder="team" />
+              <NInput v-model:value="registry.namespace" placeholder="请输入命名空间" />
             </NFormItem>
             <NFormItem label="认证" :show-feedback="false" class="auth-toggle">
               <NSwitch v-model:value="registry.authentication" />
@@ -244,7 +244,7 @@ watch(() => props.connectionId, loadConfiguration)
                 v-model:value="registry.password"
                 type="password"
                 show-password-on="click"
-                placeholder="留空表示不更新密码"
+                placeholder="请输入密码"
               />
             </NFormItem>
           </div>

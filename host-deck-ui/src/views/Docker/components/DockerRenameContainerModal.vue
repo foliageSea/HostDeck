@@ -15,7 +15,7 @@ defineProps<{
   >
     <NForm label-placement="top">
       <NFormItem label="新名称">
-        <NInput v-model:value="controller.renamingContainerName" placeholder="输入新的容器名称" />
+        <NInput v-model:value="controller.renamingContainerName" placeholder="请输入新的容器名称" />
       </NFormItem>
     </NForm>
 

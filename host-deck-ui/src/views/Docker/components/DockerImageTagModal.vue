@@ -18,7 +18,7 @@ defineProps<{
         <NInput v-model:value="controller.imageTagSource" readonly />
       </NFormItem>
       <NFormItem label="目标标签">
-        <NInput v-model:value="controller.imageTagTarget" placeholder="例如 my-nginx:stable" />
+        <NInput v-model:value="controller.imageTagTarget" placeholder="请输入目标标签" />
       </NFormItem>
     </NForm>
 

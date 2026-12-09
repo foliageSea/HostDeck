@@ -307,12 +307,14 @@ function isPaused(container: DockerContainer) {
           <NSelect
             :value="controller.containerStatusFilter"
             class="container-filter-select"
+            placeholder="请选择状态"
             :options="controller.containerStatusOptions"
             @update:value="controller.setContainerStatusFilter"
           />
           <NSelect
             :value="controller.containerComposeProjectFilter"
             class="container-compose-select"
+            placeholder="请选择编排"
             :options="controller.containerComposeProjectOptions"
             @update:value="controller.setContainerComposeProjectFilter"
           />

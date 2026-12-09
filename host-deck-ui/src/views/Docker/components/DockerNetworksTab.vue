@@ -372,17 +372,21 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
     >
       <NForm label-placement="top">
         <NFormItem label="网络名称">
-          <NInput v-model:value="createForm.name" placeholder="例如 app-network" />
+          <NInput v-model:value="createForm.name" placeholder="请输入网络名称" />
         </NFormItem>
         <NFormItem label="驱动">
-          <NSelect v-model:value="createForm.driver" :options="networkDriverOptions" />
+          <NSelect
+            v-model:value="createForm.driver"
+            placeholder="请选择驱动"
+            :options="networkDriverOptions"
+          />
         </NFormItem>
         <NFormItem label="Driver Options">
           <NInput
             v-model:value="createOptionsText"
             type="textarea"
             :rows="3"
-            placeholder="每行一条 key=value，例如 com.docker.network.bridge.enable_icc=true"
+            placeholder="请输入 Driver Options"
           />
         </NFormItem>
         <NFormItem label="Labels">
@@ -390,7 +394,7 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
             v-model:value="createLabelsText"
             type="textarea"
             :rows="3"
-            placeholder="每行一条 key=value，例如 app=ssh-tool"
+            placeholder="请输入 Labels"
           />
         </NFormItem>
         <div class="grid grid-cols-3 gap-[12px] lt-sm:grid-cols-1">
@@ -462,13 +466,14 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
       <NForm label-placement="top">
         <NFormItem label="容器">
           <NSelect
-            v-model:value="connectForm.container"
+            :value="connectForm.container || null"
             :options="containerOptions"
             :loading="containerOptionsLoading"
             :placeholder="getContainerSelectPlaceholder()"
             :disabled="containerOptionsLoading || containerOptions.length === 0"
             clearable
             filterable
+            @update:value="(value: string | null) => { connectForm.container = value ?? '' }"
           />
         </NFormItem>
         <NFormItem v-if="connectForm.disconnect" label="强制断开">

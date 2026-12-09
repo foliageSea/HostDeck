@@ -43,8 +43,8 @@ let applyingInspect = false
 
 const activeConnectionId = computed(() => props.connectionId ?? sshStore.connectionId)
 const editing = computed(() => Boolean(props.containerId))
-const createImageOptions = computed(() =>
-  images.value
+const createImageOptions = computed(() => {
+  const options = images.value
     .filter((item) => item.repository && item.tag && !item.dangling)
     .map((item) => {
       const imageName = `${item.repository}:${item.tag}`
@@ -52,8 +52,13 @@ const createImageOptions = computed(() =>
         label: item.inUse ? `${imageName} (使用中)` : imageName,
         value: imageName,
       }
-    }),
-)
+    })
+  const current = createForm.value.image.trim()
+  if (current && !options.some((option) => option.value === current)) {
+    options.unshift({ label: current, value: current })
+  }
+  return options
+})
 const selectedImage = computed(() =>
   images.value.find((item) => `${item.repository}:${item.tag}` === createForm.value.image),
 )
@@ -314,15 +319,16 @@ watch(
           <NGrid :cols="2" :x-gap="12" responsive="screen">
             <NFormItemGi label="镜像">
               <NSelect
-                v-model:value="createForm.image"
+                :value="createForm.image || null"
                 :options="createImageOptions"
                 filterable
-                tag
-                placeholder="请选择或输入镜像"
+                clearable
+                placeholder="请选择镜像"
+                @update:value="(value: string | null) => { createForm.image = value ?? '' }"
               />
             </NFormItemGi>
             <NFormItemGi label="容器名称">
-              <NInput v-model:value="createForm.name" placeholder="可选" />
+              <NInput v-model:value="createForm.name" placeholder="请输入容器名称" />
             </NFormItemGi>
           </NGrid>
 
@@ -330,6 +336,7 @@ watch(
             <NFormItemGi label="重启策略">
               <NSelect
                 v-model:value="createForm.restartPolicy"
+                placeholder="请选择重启策略"
                 :options="[
                   { label: '不重启', value: 'no' },
                   { label: '始终重启', value: 'always' },
@@ -349,7 +356,7 @@ watch(
               type="textarea"
               :rows="3"
               :loading="loadingImageDefaults"
-              placeholder="每行一条，例如 8080:80"
+              placeholder="请输入端口映射"
             />
           </NFormItem>
 
@@ -358,7 +365,7 @@ watch(
               v-model:value="createEnvText"
               type="textarea"
               :rows="3"
-              placeholder="每行一条，例如 NODE_ENV=production"
+              placeholder="请输入环境变量"
             />
           </NFormItem>
 
@@ -368,7 +375,7 @@ watch(
               type="textarea"
               :rows="3"
               :loading="loadingImageDefaults"
-              placeholder="每行一条，例如 /opt/docker-volumes/app/data:/data；单独路径将创建匿名卷"
+              placeholder="请输入卷挂载"
             />
           </NFormItem>
 
@@ -377,7 +384,7 @@ watch(
               v-model:value="createCmdText"
               type="textarea"
               :rows="2"
-              placeholder="每行一个参数"
+              placeholder="请输入启动命令"
             />
           </NFormItem>
 
@@ -386,7 +393,7 @@ watch(
               v-model:value="createEntrypointText"
               type="textarea"
               :rows="2"
-              placeholder="每行一个参数"
+              placeholder="请输入 Entrypoint"
             />
           </NFormItem>
         </NForm>

@@ -206,17 +206,21 @@ function handleVolumeMoreAction(volume: DockerVolume, action: string) {
     >
       <NForm label-placement="top">
         <NFormItem label="存储卷名称">
-          <NInput v-model:value="createForm.name" placeholder="例如 app-data" />
+          <NInput v-model:value="createForm.name" placeholder="请输入存储卷名称" />
         </NFormItem>
         <NFormItem label="驱动">
-          <NSelect v-model:value="createForm.driver" :options="volumeDriverOptions" />
+          <NSelect
+            v-model:value="createForm.driver"
+            placeholder="请选择驱动"
+            :options="volumeDriverOptions"
+          />
         </NFormItem>
         <NFormItem label="Driver Options">
           <NInput
             v-model:value="createOptionsText"
             type="textarea"
             :rows="3"
-            placeholder="每行一条 key=value，例如 type=nfs"
+            placeholder="请输入 Driver Options"
           />
         </NFormItem>
         <NFormItem label="Labels">
@@ -224,7 +228,7 @@ function handleVolumeMoreAction(volume: DockerVolume, action: string) {
             v-model:value="createLabelsText"
             type="textarea"
             :rows="3"
-            placeholder="每行一条 key=value，例如 app=ssh-tool"
+            placeholder="请输入 Labels"
           />
         </NFormItem>
       </NForm>

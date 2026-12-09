@@ -118,7 +118,7 @@ onBeforeUnmount(cancelPull)
   <div class="flex h-full min-h-0 flex-col gap-[12px] p-[16px]">
     <NInput
       v-model:value="imageName"
-      placeholder="镜像名称，如 nginx:latest"
+      placeholder="请输入镜像名称"
       :disabled="pulling"
       @keyup.enter="pullImage"
     />

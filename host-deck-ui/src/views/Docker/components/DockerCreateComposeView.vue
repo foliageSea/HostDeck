@@ -216,12 +216,12 @@ onMounted(() => void loadProjectForEditing())
     <NForm label-placement="top" class="compose-form min-h-0 flex-1 overflow-hidden p-[18px]"
       ><NGrid :cols="2" :x-gap="12" responsive="screen"
         ><NFormItemGi label="项目名" required
-          ><NInput v-model:value="form.projectName" placeholder="my-stack" /></NFormItemGi
+          ><NInput v-model:value="form.projectName" placeholder="请输入项目名" /></NFormItemGi
         ><NFormItemGi label="文件名" required
-          ><NInput v-model:value="form.fileName" /></NFormItemGi></NGrid
+          ><NInput v-model:value="form.fileName" placeholder="请输入文件名" /></NFormItemGi></NGrid
       ><NFormItem label="配置文件目录" required
         ><div class="flex w-full gap-[8px]">
-          <NInput v-model:value="form.workingDir" placeholder="/opt/my-stack" /><NButton
+          <NInput v-model:value="form.workingDir" placeholder="请输入配置文件目录" /><NButton
             :disabled="!connectionId"
             @click="pickerVisible = true"
             >选择目录</NButton
