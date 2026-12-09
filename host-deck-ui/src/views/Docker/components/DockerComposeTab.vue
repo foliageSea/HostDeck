@@ -50,6 +50,14 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
       break
   }
 }
+
+function handleComposeCardClick(project: DockerComposeProject) {
+  if (window.getSelection()?.toString().trim()) {
+    return
+  }
+
+  props.controller.openComposeContainers(project)
+}
 </script>
 
 <template>
@@ -111,6 +119,12 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
         v-for="project in controller.filteredComposeProjects"
         :key="key(project)"
         class="compose-card"
+        role="button"
+        tabindex="0"
+        :aria-label="`查看编排 ${project.name} 的容器`"
+        @click="handleComposeCardClick(project)"
+        @keydown.enter.self="controller.openComposeContainers(project)"
+        @keydown.space.self.prevent="controller.openComposeContainers(project)"
       >
         <div class="compose-card__icon" aria-hidden="true">
           <Layers3 :size="30" :stroke-width="1.8" />
@@ -147,7 +161,7 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
           <small>运行中服务 / 总数</small>
         </div>
 
-        <div class="compose-card__actions">
+        <div class="compose-card__actions" @click.stop @keydown.stop>
           <NButton
             v-if="running(project)"
             text
@@ -216,6 +230,7 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
 .compose-card {
   display: grid;
   min-width: 0;
+  cursor: pointer;
   grid-template-columns: 64px minmax(0, 1fr) minmax(130px, 0.35fr) auto;
   align-items: center;
   gap: 22px;
@@ -233,6 +248,11 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
   border-color: var(--app-primary-border);
   box-shadow: 0 8px 24px -20px rgba(var(--app-primary-rgb), 0.7);
   transform: translateY(-1px);
+}
+
+.compose-card:focus-visible {
+  outline: 2px solid var(--app-primary-color);
+  outline-offset: 2px;
 }
 
 .compose-card__icon {
@@ -313,6 +333,7 @@ function handleComposeMoreAction(project: DockerComposeProject, action: string) 
 .compose-card__actions {
   display: flex;
   flex: none;
+  cursor: default;
   align-items: center;
   gap: 16px;
 }

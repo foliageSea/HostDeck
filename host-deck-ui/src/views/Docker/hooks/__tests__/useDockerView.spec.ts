@@ -178,6 +178,59 @@ describe('useDockerView container filters', () => {
       { label: 'website', value: 'website' },
     ])
   })
+
+  it('switches to containers tab and filters by the clicked compose project', async () => {
+    listContainers.mockReset()
+    listContainers.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 8,
+      total: 0,
+      totalPages: 0,
+      summary: {
+        total: 2,
+        running: 1,
+        stopped: 1,
+        composeProjects: ['infra'],
+      },
+    })
+    const controller = useDockerView({ connectionId: 'conn-1', host: 'host.example' })
+    controller.activeTab.value = 'compose'
+    controller.containerStatusFilter.value = 'running'
+    controller.containerSearchKeyword.value = 'nginx'
+    await vi.waitFor(() => {
+      expect(listContainers).toHaveBeenCalledTimes(1)
+    })
+    listContainers.mockClear()
+
+    controller.openComposeContainers({
+      configFiles: '/srv/website/compose.yml',
+      name: 'website',
+      status: 'running(2)',
+      workingDir: '/srv/website',
+    })
+
+    expect(controller.activeTab.value).toBe('containers')
+    expect(controller.containerComposeProjectFilter.value).toBe('website')
+    expect(controller.containerStatusFilter.value).toBe('all')
+    expect(controller.containerSearchKeyword.value).toBe('')
+
+    await vi.waitFor(() => {
+      expect(listContainers).toHaveBeenCalledTimes(1)
+      expect(listContainers).toHaveBeenCalledWith('conn-1', {
+        composeProject: 'website',
+        keyword: undefined,
+        page: 1,
+        pageSize: 8,
+        status: 'all',
+      })
+    })
+    expect(controller.containerComposeProjectOptions.value).toEqual([
+      { label: '全部编排', value: '' },
+      { label: 'website', value: 'website' },
+      { label: 'infra', value: 'infra' },
+    ])
+  })
 })
 
 describe('useDockerView container windows', () => {

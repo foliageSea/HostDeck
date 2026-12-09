@@ -138,13 +138,21 @@ export function useDockerView(props: DockerViewProps) {
     { label: '重启中', value: 'restarting' },
     { label: '已退出', value: 'exited' },
   ]
-  const containerComposeProjectOptions = computed(() => [
-    { label: '全部编排', value: '' },
-    ...containerSummary.value.composeProjects.map((project) => ({
-      label: project,
-      value: project,
-    })),
-  ])
+  const containerComposeProjectOptions = computed(() => {
+    const projects = [...containerSummary.value.composeProjects]
+    const current = containerComposeProjectFilter.value.trim()
+    if (current && !projects.includes(current)) {
+      projects.unshift(current)
+    }
+
+    return [
+      { label: '全部编排', value: '' },
+      ...projects.map((project) => ({
+        label: project,
+        value: project,
+      })),
+    ]
+  })
   const selectedStoppedIds = computed(() =>
     containers.value
       .filter((item) => selectedContainerIds.value.includes(item.id) && item.state !== 'running')
@@ -239,6 +247,35 @@ export function useDockerView(props: DockerViewProps) {
 
   function setContainerComposeProjectFilter(value: string) {
     containerComposeProjectFilter.value = value
+  }
+
+  function openComposeContainers(project: DockerComposeProject) {
+    const projectName = project.name.trim()
+    if (!projectName) {
+      return
+    }
+
+    const filterChanged =
+      containerComposeProjectFilter.value !== projectName ||
+      containerStatusFilter.value !== 'all' ||
+      containerSearchKeyword.value !== ''
+
+    activeTab.value = 'containers'
+    containerPage.value = 1
+    selectedContainerIds.value = []
+
+    if (filterChanged) {
+      loadedTabs.value = {
+        ...loadedTabs.value,
+        containers: true,
+      }
+      containerComposeProjectFilter.value = projectName
+      containerStatusFilter.value = 'all'
+      containerSearchKeyword.value = ''
+      return
+    }
+
+    void loadTabData('containers')
   }
 
   function setContainerSearchKeyword(value: string) {
@@ -1707,23 +1744,7 @@ export function useDockerView(props: DockerViewProps) {
     window.removeEventListener('docker:image-pulled', handleImagePulled)
   })
 
-  watch(containerStatusFilter, async () => {
-    selectedContainerIds.value = []
-    await loadDockerSection(
-      () => loadContainersPage(1, containerPageSize.value),
-      '加载容器列表失败。',
-    )
-  })
-
-  watch(containerComposeProjectFilter, async () => {
-    selectedContainerIds.value = []
-    await loadDockerSection(
-      () => loadContainersPage(1, containerPageSize.value),
-      '加载容器列表失败。',
-    )
-  })
-
-  watch(containerSearchKeyword, async () => {
+  watch([containerStatusFilter, containerComposeProjectFilter, containerSearchKeyword], async () => {
     selectedContainerIds.value = []
     await loadDockerSection(
       () => loadContainersPage(1, containerPageSize.value),
@@ -1821,6 +1842,7 @@ export function useDockerView(props: DockerViewProps) {
     openContainerPort,
     createContainerHttpForward,
     openComposeConfigDirectory,
+    openComposeContainers,
     openComposeServices,
     openVolumeDirectory,
     openCreateContainer,
