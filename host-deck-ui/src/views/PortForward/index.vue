@@ -140,15 +140,11 @@ function validateLocalEndpoint(_rule: FormItemRule, value: number | null) {
 }
 
 const formRules: FormRules = {
-  bindHost: [
-    { required: true, validator: validateHost('本地绑定地址'), trigger: ['input', 'blur'] },
-  ],
-  localPort: [
-    { required: true, validator: validateLocalEndpoint, trigger: ['input', 'blur', 'change'] },
-  ],
-  name: [{ required: true, validator: validateRequiredText('名称'), trigger: ['input', 'blur'] }],
-  remoteHost: [{ required: true, validator: validateHost('远端主机'), trigger: ['input', 'blur'] }],
-  remotePort: [{ required: true, validator: validatePort, trigger: ['input', 'blur', 'change'] }],
+  bindHost: [{ required: true, validator: validateHost('本地绑定地址') }],
+  localPort: [{ required: true, validator: validateLocalEndpoint }],
+  name: [{ required: true, validator: validateRequiredText('名称') }],
+  remoteHost: [{ required: true, validator: validateHost('远端主机') }],
+  remotePort: [{ required: true, validator: validatePort }],
 }
 
 const hasConnection = computed(() => Boolean(sshStore.connectionId && sshStore.isConnected))
@@ -327,7 +323,11 @@ function openEditDialog(rule: PortForwardRule) {
 }
 
 async function submitForm() {
-  await formRef.value?.validate()
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
   if (form.enabled && !hasConnection.value) {
     getUiApi().message.warning('启用端口转发前请先连接 SSH。')
     return
