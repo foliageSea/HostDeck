@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Add } from '@vicons/carbon'
 import { Ellipsis, HardDrive, RefreshCw, Search } from '@lucide/vue'
-import type { DockerVolume } from '@/api/docker'
+import type { DockerCreateVolumePayload, DockerVolume } from '@/api/docker'
 import type { DockerViewController } from '../hooks/useDockerView'
+import DockerCreateVolumeModal from './DockerCreateVolumeModal.vue'
 import DockerTabToolbar from './DockerTabToolbar.vue'
 
 const props = defineProps<{
@@ -12,55 +13,20 @@ const props = defineProps<{
 
 const createVisible = ref(false)
 const createSubmitting = ref(false)
-const createOptionsText = ref('')
-const createLabelsText = ref('')
-const volumeDriverOptions = [{ label: 'local', value: 'local' }]
-const createForm = reactive({
-  name: '',
-  driver: 'local',
-})
+const existingVolumeNames = computed(() =>
+  props.controller.volumes.map((item) => item.name).filter(Boolean),
+)
 
 function openCreateDialog() {
-  createForm.name = ''
-  createForm.driver = 'local'
-  createOptionsText.value = ''
-  createLabelsText.value = ''
-  createVisible.value = true
+  if (!createSubmitting.value) createVisible.value = true
 }
 
-function parseKeyValueMap(value: string) {
-  return Object.fromEntries(
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const index = line.indexOf('=')
-        if (index < 1 || index === line.length - 1) {
-          return null
-        }
-
-        return [line.slice(0, index).trim(), line.slice(index + 1).trim()] as const
-      })
-      .filter((entry): entry is readonly [string, string] =>
-        Boolean(entry && entry[0] && entry[1]),
-      ),
-  )
-}
-
-async function submitCreate() {
-  if (!createForm.name.trim()) {
-    return
-  }
+async function submitCreate(payload: DockerCreateVolumePayload) {
+  if (!createVisible.value || createSubmitting.value) return
 
   createSubmitting.value = true
   try {
-    const success = await props.controller.createVolume({
-      name: createForm.name.trim(),
-      driver: createForm.driver.trim() || 'local',
-      options: parseKeyValueMap(createOptionsText.value),
-      labels: parseKeyValueMap(createLabelsText.value),
-    })
+    const success = await props.controller.createVolume(payload)
     if (success) {
       createVisible.value = false
     }
@@ -101,7 +67,7 @@ function handleVolumeMoreAction(volume: DockerVolume, action: string) {
   <div class="flex h-full min-h-0 flex-col overflow-hidden">
     <DockerTabToolbar>
       <template #left>
-        <NButton type="primary" @click="openCreateDialog">
+        <NButton type="primary" :disabled="createSubmitting" @click="openCreateDialog">
           <template #icon>
             <NIcon>
               <Add />
@@ -198,47 +164,12 @@ function handleVolumeMoreAction(volume: DockerVolume, action: string) {
       </article>
     </div>
 
-    <NModal
+    <DockerCreateVolumeModal
       v-model:show="createVisible"
-      preset="card"
-      title="新建 Docker 存储卷"
-      style="width: min(560px, 92vw)"
-    >
-      <NForm label-placement="top">
-        <NFormItem label="存储卷名称">
-          <NInput v-model:value="createForm.name" placeholder="请输入存储卷名称" />
-        </NFormItem>
-        <NFormItem label="驱动">
-          <NSelect
-            v-model:value="createForm.driver"
-            placeholder="请选择驱动"
-            :options="volumeDriverOptions"
-          />
-        </NFormItem>
-        <NFormItem label="Driver Options">
-          <NInput
-            v-model:value="createOptionsText"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入 Driver Options"
-          />
-        </NFormItem>
-        <NFormItem label="Labels">
-          <NInput
-            v-model:value="createLabelsText"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入 Labels"
-          />
-        </NFormItem>
-      </NForm>
-      <template #action>
-        <NSpace justify="end">
-          <NButton @click="createVisible = false">取消</NButton>
-          <NButton type="primary" :loading="createSubmitting" @click="submitCreate">创建</NButton>
-        </NSpace>
-      </template>
-    </NModal>
+      :submitting="createSubmitting"
+      :existing-names="existingVolumeNames"
+      @submit="submitCreate"
+    />
   </div>
 </template>
 

@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import type { SelectOption } from 'naive-ui'
-import { reactive, ref } from 'vue'
-import { Add, Help } from '@vicons/carbon'
+import { computed, reactive, ref } from 'vue'
+import { Add } from '@vicons/carbon'
 import { Ellipsis, Network, RefreshCw, Search } from '@lucide/vue'
-import { dockerApi, type DockerContainer, type DockerNetwork } from '@/api/docker'
+import {
+  dockerApi,
+  type DockerContainer,
+  type DockerCreateNetworkPayload,
+  type DockerNetwork,
+} from '@/api/docker'
 import CopyableText from '@/components/common/CopyableText.vue'
 import { getUiApi } from '@/lib/ui'
 import type { DockerViewController } from '../hooks/useDockerView'
+import DockerCreateNetworkModal from './DockerCreateNetworkModal.vue'
 import DockerTabToolbar from './DockerTabToolbar.vue'
 
 const props = defineProps<{
@@ -20,24 +26,10 @@ const connectSubmitting = ref(false)
 const containerOptions = ref<SelectOption[]>([])
 const containerOptionsLoading = ref(false)
 const selectedNetwork = ref<DockerNetwork | null>(null)
-const createOptionsText = ref('')
-const createLabelsText = ref('')
 let containerOptionsRequestId = 0
-const networkDriverOptions = [
-  { label: 'bridge', value: 'bridge' },
-  { label: 'overlay', value: 'overlay' },
-  { label: 'macvlan', value: 'macvlan' },
-  { label: 'ipvlan', value: 'ipvlan' },
-  { label: 'host', value: 'host' },
-  { label: 'none', value: 'none' },
-]
-const createForm = reactive({
-  name: '',
-  driver: 'bridge',
-  internal: false,
-  attachable: false,
-  ingress: false,
-})
+const existingNetworkNames = computed(() =>
+  props.controller.networks.map((item) => item.name).filter(Boolean),
+)
 const connectForm = reactive({
   container: '',
   disconnect: false,
@@ -45,14 +37,7 @@ const connectForm = reactive({
 })
 
 function openCreateDialog() {
-  createForm.name = ''
-  createForm.driver = 'bridge'
-  createForm.internal = false
-  createForm.attachable = false
-  createForm.ingress = false
-  createOptionsText.value = ''
-  createLabelsText.value = ''
-  createVisible.value = true
+  if (!createSubmitting.value) createVisible.value = true
 }
 
 async function openConnectDialog(network: DockerNetwork, disconnect = false) {
@@ -65,48 +50,18 @@ async function openConnectDialog(network: DockerNetwork, disconnect = false) {
   await loadContainerOptions(network, disconnect)
 }
 
-async function submitCreate() {
-  if (!createForm.name.trim()) {
-    return
-  }
+async function submitCreate(payload: DockerCreateNetworkPayload) {
+  if (!createVisible.value || createSubmitting.value) return
 
   createSubmitting.value = true
   try {
-    const success = await props.controller.createNetwork({
-      name: createForm.name.trim(),
-      driver: createForm.driver.trim() || 'bridge',
-      internal: createForm.internal,
-      attachable: createForm.attachable,
-      ingress: createForm.ingress,
-      options: parseKeyValueMap(createOptionsText.value),
-      labels: parseKeyValueMap(createLabelsText.value),
-    })
+    const success = await props.controller.createNetwork(payload)
     if (success) {
       createVisible.value = false
     }
   } finally {
     createSubmitting.value = false
   }
-}
-
-function parseKeyValueMap(value: string) {
-  return Object.fromEntries(
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const index = line.indexOf('=')
-        if (index < 1 || index === line.length - 1) {
-          return null
-        }
-
-        return [line.slice(0, index).trim(), line.slice(index + 1).trim()] as const
-      })
-      .filter((entry): entry is readonly [string, string] =>
-        Boolean(entry && entry[0] && entry[1]),
-      ),
-  )
 }
 
 async function submitConnection() {
@@ -253,7 +208,7 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
   <div class="flex h-full min-h-0 flex-col overflow-hidden">
     <DockerTabToolbar>
       <template #left>
-        <NButton type="primary" @click="openCreateDialog">
+        <NButton type="primary" :disabled="createSubmitting" @click="openCreateDialog">
           <template #icon>
             <NIcon>
               <Add />
@@ -364,98 +319,12 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
       </article>
     </div>
 
-    <NModal
+    <DockerCreateNetworkModal
       v-model:show="createVisible"
-      preset="card"
-      title="新建 Docker 网络"
-      style="width: min(560px, 92vw)"
-    >
-      <NForm label-placement="top">
-        <NFormItem label="网络名称">
-          <NInput v-model:value="createForm.name" placeholder="请输入网络名称" />
-        </NFormItem>
-        <NFormItem label="驱动">
-          <NSelect
-            v-model:value="createForm.driver"
-            placeholder="请选择驱动"
-            :options="networkDriverOptions"
-          />
-        </NFormItem>
-        <NFormItem label="Driver Options">
-          <NInput
-            v-model:value="createOptionsText"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入 Driver Options"
-          />
-        </NFormItem>
-        <NFormItem label="Labels">
-          <NInput
-            v-model:value="createLabelsText"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入 Labels"
-          />
-        </NFormItem>
-        <div class="grid grid-cols-3 gap-[12px] lt-sm:grid-cols-1">
-          <NFormItem>
-            <template #label>
-              <span class="docker-form-label-with-help">
-                Internal
-                <NTooltip trigger="hover" placement="top">
-                  <template #trigger>
-                    <NIcon class="docker-help-icon" :size="14">
-                      <Help />
-                    </NIcon>
-                  </template>
-                  内部网络。开启后容器通常只能在该网络内通信，适合数据库、缓存等不希望外部访问的服务。
-                </NTooltip>
-              </span>
-            </template>
-            <NSwitch v-model:value="createForm.internal" />
-          </NFormItem>
-          <NFormItem>
-            <template #label>
-              <span class="docker-form-label-with-help">
-                Attachable
-                <NTooltip trigger="hover" placement="top">
-                  <template #trigger>
-                    <NIcon class="docker-help-icon" :size="14">
-                      <Help />
-                    </NIcon>
-                  </template>
-                  允许独立容器加入。主要用于 overlay/Swarm
-                  网络，开启后可手动把普通容器连接到该网络。
-                </NTooltip>
-              </span>
-            </template>
-            <NSwitch v-model:value="createForm.attachable" />
-          </NFormItem>
-          <NFormItem>
-            <template #label>
-              <span class="docker-form-label-with-help">
-                Ingress
-                <NTooltip trigger="hover" placement="top">
-                  <template #trigger>
-                    <NIcon class="docker-help-icon" :size="14">
-                      <Help />
-                    </NIcon>
-                  </template>
-                  Swarm 入口网络。用于 Swarm 服务端口发布和路由网格，普通 bridge 网络通常不要开启。
-                </NTooltip>
-              </span>
-            </template>
-            <NSwitch v-model:value="createForm.ingress" />
-          </NFormItem>
-        </div>
-      </NForm>
-      <template #action>
-        <NSpace justify="end">
-          <NButton @click="createVisible = false">取消</NButton>
-          <NButton type="primary" :loading="createSubmitting" @click="submitCreate">创建</NButton>
-        </NSpace>
-      </template>
-    </NModal>
+      :submitting="createSubmitting"
+      :existing-names="existingNetworkNames"
+      @submit="submitCreate"
+    />
 
     <NModal
       v-model:show="connectVisible"
@@ -498,17 +367,6 @@ function handleNetworkMoreAction(network: DockerNetwork, action: string) {
 </template>
 
 <style scoped>
-.docker-form-label-with-help {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.docker-help-icon {
-  cursor: help;
-  opacity: 0.6;
-}
-
 .network-search-input {
   width: min(320px, 36vw) !important;
   min-width: 200px;

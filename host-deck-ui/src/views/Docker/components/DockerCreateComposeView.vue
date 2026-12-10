@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { LogoDocker } from '@vicons/ionicons5'
 import CodeEditor from '@/components/editor/CodeEditor.vue'
 import { dockerApi, type DockerComposeCreatePayload, type DockerComposeProject } from '@/api/docker'
@@ -7,153 +7,304 @@ import { filesApi } from '@/api/files'
 import { getUiApi } from '@/lib/ui'
 import { useDesktopStore } from '@/stores/desktop'
 import { useDockerOutputStore } from '@/stores/docker-output'
-import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
 import { FilePickerDialog, type FilePickerConfirmPayload } from '@/views/Files/components'
-import { resolve } from '@/utils/path'
+import { basename, dirname, resolve } from '@/utils/path'
+import {
+  buildDockerComposePreview,
+  COMPOSE_FILE_NAMES,
+  COMPOSE_FILE_NAME_OPTIONS,
+  COMPOSE_TEMPLATES,
+  countEnvEntries,
+  createComposeFormSnapshot,
+  DEFAULT_COMPOSE_CONTENT,
+  deriveComposeProjectName,
+  validateComposeFields,
+  validateComposeForm,
+  validateComposeYaml,
+} from '../hooks/dockerResourceForm'
 import { getComposeConfigFiles } from '../hooks/dockerViewHelpers'
 
 const props = defineProps<{
   windowId?: string
   connectionId?: string
-  host?: string
   project?: DockerComposeProject
 }>()
+
 const desktopStore = useDesktopStore()
-const settingsStore = useSettingsStore()
 const sshStore = useSshStore()
 const outputStore = useDockerOutputStore()
+const connectionId = computed(() => props.connectionId ?? sshStore.connectionId)
+const editing = computed(() => Boolean(props.project))
+const loading = ref(false)
+const loadError = ref('')
+const canRetryLoad = ref(true)
 const creating = ref(false)
+const busy = computed(() => loading.value || creating.value)
 const pickerVisible = ref(false)
+const previewVisible = ref(false)
 const editorTab = ref<'compose' | 'env'>('compose')
+const yamlEditor = ref<InstanceType<typeof CodeEditor> | null>(null)
+const submitted = ref(false)
+const yamlChecked = ref(false)
 const form = ref<DockerComposeCreatePayload>({
   projectName: '',
   workingDir: '',
   fileName: 'docker-compose.yml',
-  content:
-    'services:\n  app:\n    image: nginx:latest\n    ports:\n      - "18080:80"\n    restart: unless-stopped\n',
+  content: editing.value ? '' : DEFAULT_COMPOSE_CONTENT,
   envContent: '',
   writeEnvFile: false,
-  startAfterCreate: true,
+  startAfterCreate: !editing.value,
 })
-const connectionId = computed(() => props.connectionId ?? sshStore.connectionId)
-const editing = computed(() => Boolean(props.project))
-function close() {
-  if (props.windowId) desktopStore.closeWindow(props.windowId)
-}
-const composeFileNames = [
-  'compose.yaml',
-  'compose.yml',
-  'docker-compose.yaml',
-  'docker-compose.yml',
-]
+const snapshot = ref(createComposeFormSnapshot(form.value))
+const dirty = computed(() => createComposeFormSnapshot(form.value) !== snapshot.value)
+const fields = computed(() => validateComposeFields(form.value))
+const yamlError = computed(() =>
+  yamlChecked.value ? validateComposeYaml(form.value.content) : undefined,
+)
+const envCount = computed(() => countEnvEntries(form.value.envContent ?? ''))
+const preview = computed(() => buildDockerComposePreview(form.value))
+const templateOptions = COMPOSE_TEMPLATES.map(({ key, label }) => ({ key, label }))
+const fileNameOptions = computed(() => {
+  const current = form.value.fileName
+  return current && !COMPOSE_FILE_NAMES.some((name) => name === current)
+    ? [...COMPOSE_FILE_NAME_OPTIONS, { label: current, value: current }]
+    : COMPOSE_FILE_NAME_OPTIONS
+})
 
-async function loadExistingComposeFile(connectionId: string, directory: string, fileName: string) {
-  try {
-    form.value.fileName = fileName
-    form.value.content = await filesApi.readFile(connectionId, resolve(directory, fileName))
-    getUiApi().message.success(`已加载配置文件 ${fileName}。`)
-  } catch (error) {
-    console.error('Failed to read existing compose file', error)
-    getUiApi().message.error('配置文件读取失败，已保留当前内容。')
-  }
-}
+let envBaseline = ''
+let loadedComposePath = ''
+let loadedEnvPath = ''
+let loadedConnectionId: string | null = null
+let confirming = false
 
-async function loadEnvFile(connectionId: string, directory: string) {
-  try {
-    form.value.envContent = await filesApi.readFile(connectionId, resolve(directory, '.env'))
-    form.value.writeEnvFile = true
-  } catch (error) {
-    console.error('Failed to read existing .env file', error)
-    getUiApi().message.error('.env 读取失败，已保留当前内容。')
-  }
-}
-
-async function inspectEnvFile(connectionId: string, directory: string) {
-  form.value.envContent = ''
-  form.value.writeEnvFile = false
-  try {
-    const files = await filesApi.list(connectionId, directory)
-    if (files.some((file) => !file.isDirectory && file.filename === '.env')) {
-      await loadEnvFile(connectionId, directory)
+function confirm(title: string, content: string, positiveText: string, negativeText = '取消') {
+  if (confirming) return Promise.resolve(false)
+  confirming = true
+  return new Promise<boolean>((resolve) => {
+    function finish(choice: boolean) {
+      confirming = false
+      resolve(choice)
     }
-  } catch (error) {
-    console.error('Failed to inspect .env file', error)
-    getUiApi().message.error('.env 检查失败，请检查目录访问权限。')
-  }
+    getUiApi().dialog.warning({
+      title,
+      content,
+      positiveText,
+      negativeText,
+      maskClosable: false,
+      onPositiveClick: () => finish(true),
+      onNegativeClick: () => finish(false),
+      onClose: () => finish(false),
+    })
+  })
 }
 
-function updateEnvContent(value: string) {
+function confirmClose() {
+  if (creating.value || confirming) return false
+  return (
+    !dirty.value || confirm('存在未保存的修改', '关闭窗口将丢失当前修改。', '放弃修改', '继续编辑')
+  )
+}
+
+function requestClose() {
+  if (props.windowId) void desktopStore.requestCloseWindow(props.windowId)
+}
+
+function setEnvFromDisk(content: string, path: string) {
+  envBaseline = content
+  loadedEnvPath = path
+  form.value.envContent = content
+  form.value.writeEnvFile = false
+}
+
+function syncEnvWriteIntent() {
+  const content = form.value.envContent ?? ''
+  form.value.writeEnvFile =
+    content !== envBaseline ||
+    Boolean(
+      content && loadedEnvPath && resolve(form.value.workingDir.trim(), '.env') !== loadedEnvPath,
+    )
+}
+
+function updateEnv(value: string) {
+  if (value === form.value.envContent) return
   form.value.envContent = value
-  form.value.writeEnvFile = true
+  syncEnvWriteIntent()
+}
+
+function updateWorkingDir(path: string) {
+  form.value.workingDir = path
+  syncEnvWriteIntent()
 }
 
 async function loadProjectForEditing() {
   const project = props.project
-  const selectedConnectionId = connectionId.value
-  const configFile = project ? getComposeConfigFiles(project)[0] : undefined
-  if (!project || !selectedConnectionId || !configFile) return
+  if (!project) return
+  const configFiles = getComposeConfigFiles(project)
+  const config = configFiles[0]
+  const id = connectionId.value
+  if (configFiles.length > 1) {
+    loadError.value = '暂不支持在此表单编辑使用多个配置文件的编排。'
+    canRetryLoad.value = false
+    return
+  }
+  if (!id || !config) {
+    loadError.value = '无法定位编排配置文件。'
+    return
+  }
 
-  const separatorIndex = Math.max(configFile.lastIndexOf('/'), configFile.lastIndexOf('\\'))
-  form.value.projectName = project.name
-  form.value.workingDir = project.workingDir || configFile.slice(0, separatorIndex) || '/'
-  form.value.fileName = configFile.slice(separatorIndex + 1)
-  form.value.startAfterCreate = false
-  await Promise.all([
-    loadExistingComposeFile(selectedConnectionId, form.value.workingDir, form.value.fileName),
-    inspectEnvFile(selectedConnectionId, form.value.workingDir),
-  ])
-}
-
-async function picked(value: FilePickerConfirmPayload) {
-  const selectedPath = value.selections[0]?.path
-  const selectedConnectionId = connectionId.value
-  if (!selectedPath || !selectedConnectionId) return
-
-  form.value.workingDir = selectedPath
-  form.value.envContent = ''
-  form.value.writeEnvFile = false
+  const composePath = resolve(project.workingDir, config)
+  const directory = dirname(composePath)
+  const fileName = basename(composePath)
+  const envPath = resolve(directory, '.env')
+  if (project.workingDir && resolve(project.workingDir) !== directory) {
+    loadError.value = '暂不支持在此表单编辑工作目录和配置文件目录不同的编排。'
+    canRetryLoad.value = false
+    return
+  }
+  loading.value = true
+  loadError.value = ''
   try {
-    const files = await filesApi.list(selectedConnectionId, selectedPath)
-    const names = new Set(files.filter((file) => !file.isDirectory).map((file) => file.filename))
-    if (names.has('.env')) await loadEnvFile(selectedConnectionId, selectedPath)
-    const existingFileName = [form.value.fileName.trim(), ...composeFileNames].find((name) =>
-      names.has(name),
-    )
-    if (!existingFileName) return
-
-    const dialog = getUiApi().dialog.warning({
-      title: '发现已有 Compose 配置',
-      content: `目录 ${selectedPath} 中已存在 ${existingFileName}，是否加载该配置文件？`,
-      positiveText: '加载配置',
-      negativeText: '继续新建',
-      onPositiveClick: async () => {
-        dialog.loading = true
-        try {
-          await loadExistingComposeFile(selectedConnectionId, selectedPath, existingFileName)
-        } finally {
-          dialog.loading = false
-        }
-      },
-    })
-  } catch (error) {
-    console.error('Failed to inspect compose directory', error)
-    getUiApi().message.error('配置文件检查失败，请检查目录访问权限。')
+    const [content, entries] = await Promise.all([
+      filesApi.readFile(id, composePath),
+      filesApi.list(id, directory),
+    ])
+    const hasEnv = entries.some((item) => !item.isDirectory && item.filename === '.env')
+    const envContent = hasEnv ? await filesApi.readFile(id, envPath) : ''
+    form.value = {
+      ...form.value,
+      projectName: project.name,
+      workingDir: directory,
+      fileName,
+      content,
+    }
+    loadedConnectionId = id
+    loadedComposePath = composePath
+    setEnvFromDisk(envContent, hasEnv ? envPath : '')
+    snapshot.value = createComposeFormSnapshot(form.value)
+  } catch {
+    loadError.value = '读取编排配置或 .env 失败，请重试。'
+  } finally {
+    loading.value = false
   }
 }
+
+async function picked(selection: FilePickerConfirmPayload) {
+  const path = selection.selections[0]?.path
+  const id = connectionId.value
+  if (!id || !path || busy.value || editing.value) return
+  updateWorkingDir(path)
+  if (!form.value.projectName.trim()) form.value.projectName = deriveComposeProjectName(path)
+
+  loading.value = true
+  try {
+    const entries = await filesApi.list(id, path)
+    const names = new Set(entries.filter((item) => !item.isDirectory).map((item) => item.filename))
+    const composeName = [form.value.fileName.trim(), ...COMPOSE_FILE_NAMES].find((name) =>
+      names.has(name),
+    )
+    const hasEnv = names.has('.env')
+    const found = [composeName, hasEnv ? '.env' : undefined].filter(Boolean)
+    if (
+      !found.length ||
+      !(await confirm(
+        '加载已有配置？',
+        found.join('、') + ' 将替换当前对应内容。',
+        '加载配置',
+        '保留当前内容',
+      ))
+    )
+      return
+    const composePath = composeName ? resolve(path, composeName) : ''
+    const envPath = hasEnv ? resolve(path, '.env') : ''
+    const [content, envContent] = await Promise.all([
+      composePath ? filesApi.readFile(id, composePath) : undefined,
+      envPath ? filesApi.readFile(id, envPath) : undefined,
+    ])
+    if (id !== connectionId.value) return
+    if (composeName && content !== undefined) {
+      form.value.fileName = composeName
+      form.value.content = content
+      loadedComposePath = composePath
+      yamlChecked.value = false
+    }
+    if (envContent !== undefined) setEnvFromDisk(envContent, envPath)
+    loadedConnectionId = id
+  } catch {
+    getUiApi().message.error('读取目录配置失败，已保留当前内容。')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function applyTemplate(key: string) {
+  const template = COMPOSE_TEMPLATES.find((item) => item.key === key)
+  if (!template || busy.value || template.content === form.value.content) return
+  if (
+    form.value.content.trim() &&
+    form.value.content !== DEFAULT_COMPOSE_CONTENT &&
+    !(await confirm('替换 Compose YAML？', '应用模板将替换当前 YAML 内容。', '应用模板'))
+  )
+    return
+  form.value.content = template.content
+  yamlChecked.value = false
+  editorTab.value = 'compose'
+}
+
+async function confirmOverwrite(id: string, payload: DockerComposeCreatePayload) {
+  let entries: Awaited<ReturnType<typeof filesApi.list>>
+  try {
+    entries = await filesApi.list(id, payload.workingDir)
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('文件或目录不存在')) return true
+    return confirm('无法检查目标文件', '继续保存可能覆盖目标目录中的同名配置。', '继续保存')
+  }
+  const known = loadedConnectionId === id
+  const targets = [
+    { name: payload.fileName, loadedPath: known ? loadedComposePath : '' },
+    ...(payload.writeEnvFile ? [{ name: '.env', loadedPath: known ? loadedEnvPath : '' }] : []),
+  ]
+  const existing = targets
+    .filter(
+      ({ name, loadedPath }) =>
+        entries.some((entry) => !entry.isDirectory && entry.filename === name) &&
+        resolve(payload.workingDir, name) !== loadedPath,
+    )
+    .map(({ name }) => name)
+  return !existing.length || confirm('覆盖已有配置？', existing.join('、'), '覆盖并保存')
+}
+
 async function submit() {
+  if (busy.value || confirming || loadError.value) return
+  submitted.value = true
   const payload = {
     ...form.value,
     projectName: form.value.projectName.trim(),
     workingDir: form.value.workingDir.trim(),
-    fileName: form.value.fileName.trim() || 'docker-compose.yml',
+    fileName: form.value.fileName.trim(),
   }
-  if (!connectionId.value || !payload.projectName || !payload.workingDir || !payload.content.trim())
-    return getUiApi().message.error('项目名、工作目录和 Compose 内容不能为空。')
+  const validation = validateComposeForm(payload)
+  if (validation.contentError) {
+    yamlChecked.value = true
+    editorTab.value = 'compose'
+  }
+  if (!validation.valid) return
+  const id = connectionId.value
+  if (!id || (editing.value && id !== loadedConnectionId)) {
+    getUiApi().message.error('Docker 连接不可用，请重新打开编排表单。')
+    return
+  }
+
   creating.value = true
   try {
-    const title = `${editing.value ? '编辑' : '创建'}编排 · ${payload.projectName}`
-    const taskId = outputStore.createTask(connectionId.value, title)
+    if (!(await confirmOverwrite(id, payload))) return
+    if (id !== connectionId.value) {
+      getUiApi().message.error('Docker 连接已变更，请重新打开编排表单。')
+      return
+    }
+    const action = editing.value ? '保存' : '创建'
+    const title = action + '编排 · ' + payload.projectName
+    const taskId = outputStore.createTask(id, title)
     desktopStore.openWindow(
       'docker-output',
       { taskId, title },
@@ -161,12 +312,12 @@ async function submit() {
     )
     const result = await outputStore.runTask(taskId, ({ append, signal }) =>
       dockerApi.createComposeProjectStream(
-        connectionId.value!,
+        id,
         payload,
         (event) => {
-          if (event.event === 'phase') append(`> ${event.data.message}\n`)
+          if (event.event === 'phase') append('> ' + event.data.message + '\n')
           else if (event.event === 'stdout' || event.event === 'stderr') append(event.data.text)
-          else if (event.event === 'error') append(`\n[错误] ${event.data.message}\n`)
+          else if (event.event === 'error') append('\n[错误] ' + event.data.message + '\n')
         },
         signal,
       ),
@@ -174,7 +325,7 @@ async function submit() {
     window.dispatchEvent(
       new CustomEvent('docker:compose-created', {
         detail: {
-          connectionId: connectionId.value,
+          connectionId: id,
           project: {
             configFiles: result.configFiles.join(', '),
             name: result.projectName,
@@ -184,72 +335,204 @@ async function submit() {
         },
       }),
     )
-    if (result.started) {
-      getUiApi().message.success(`编排项目已${editing.value ? '保存并启动' : '创建并启动'}。`)
-    } else if (payload.startAfterCreate) {
-      getUiApi().message.warning(`编排项目已${editing.value ? '保存' : '创建'}，但启动失败。`)
-    } else {
-      getUiApi().message.success(`编排项目已${editing.value ? '保存' : '创建'}。`)
-    }
-    close()
+    if (result.started) getUiApi().message.success('编排项目已' + action + '并启动。')
+    else if (payload.startAfterCreate)
+      getUiApi().message.warning('编排项目已' + action + '，但启动失败。')
+    else getUiApi().message.success('编排项目已' + action + '。')
+    snapshot.value = createComposeFormSnapshot(form.value)
+    if (props.windowId) desktopStore.closeWindow(props.windowId)
   } catch (error) {
-    getUiApi().message.error(error instanceof Error ? error.message : '创建编排项目失败。')
+    getUiApi().message.error(error instanceof Error ? error.message : '保存编排项目失败。')
   } finally {
     creating.value = false
   }
 }
-onMounted(() => void loadProjectForEditing())
+
+async function copyPreview() {
+  try {
+    await navigator.clipboard.writeText(preview.value)
+    getUiApi().message.success('已复制命令。')
+  } catch {
+    getUiApi().message.error('复制失败，请手动复制。')
+  }
+}
+
+onMounted(() => {
+  if (props.windowId) desktopStore.setWindowBeforeClose(props.windowId, confirmClose)
+  void loadProjectForEditing()
+})
+onBeforeUnmount(() => {
+  if (props.windowId) desktopStore.setWindowBeforeClose(props.windowId)
+})
 </script>
+
 <template>
-  <div
-    class="flex h-full flex-col overflow-hidden"
-    :class="
-      settingsStore.isDark
-        ? 'bg-[linear-gradient(180deg,rgba(15,23,42,.18),rgba(15,23,42,.06))]'
-        : 'bg-[linear-gradient(180deg,rgba(255,255,255,.7),rgba(226,232,240,.36))]'
-    "
-  >
-    <div class="flex shrink-0 items-center gap-[8px] border-b px-[18px] py-[14px]">
+  <div class="flex h-full min-h-0 flex-col overflow-hidden">
+    <header class="flex shrink-0 items-center gap-[8px] border-b px-[18px] py-[12px]">
       <NIcon :size="20"><LogoDocker /></NIcon>
-      <h2 class="m-0 text-[18px]">{{ editing ? '编辑编排' : '新建编排' }}</h2>
-    </div>
-    <NForm label-placement="top" class="compose-form min-h-0 flex-1 overflow-hidden p-[18px]"
-      ><NGrid :cols="2" :x-gap="12" responsive="screen"
-        ><NFormItemGi label="项目名" required
-          ><NInput v-model:value="form.projectName" placeholder="请输入项目名" /></NFormItemGi
-        ><NFormItemGi label="文件名" required
-          ><NInput v-model:value="form.fileName" placeholder="请输入文件名" /></NFormItemGi></NGrid
-      ><NFormItem label="配置文件目录" required
-        ><div class="flex w-full gap-[8px]">
-          <NInput v-model:value="form.workingDir" placeholder="请输入配置文件目录" /><NButton
-            :disabled="!connectionId"
-            @click="pickerVisible = true"
-            >选择目录</NButton
-          >
-        </div></NFormItem
-      ><NFormItem label="创建后立即启动" :show-feedback="false"
-        ><NSwitch v-model:value="form.startAfterCreate" /></NFormItem
-      ><NFormItem :show-label="false" :show-feedback="false" class="compose-editor-item"
-        ><NTabs v-model:value="editorTab" type="line" class="compose-editor-tabs">
-          <NTabPane name="compose" tab="Compose YAML">
-            <CodeEditor v-model="form.content" language="yaml" class="compose-editor h-full" />
-          </NTabPane>
-          <NTabPane name="env" tab=".env">
-            <CodeEditor
-              :model-value="form.envContent ?? ''"
-              language="plaintext"
-              class="compose-editor h-full"
-              @update:model-value="updateEnvContent"
-            /> </NTabPane></NTabs></NFormItem
-    ></NForm>
-    <div class="flex shrink-0 justify-end border-t px-[18px] py-[12px]">
-      <NSpace
-        ><NButton @click="close">取消</NButton
-        ><NButton type="primary" :loading="creating" @click="submit">{{
-          editing ? '保存' : '创建'
-        }}</NButton></NSpace
+      <h2 class="m-0 text-[17px] font-600">{{ editing ? '编辑编排' : '新建编排' }}</h2>
+      <NTag v-if="dirty" size="small" type="warning" :bordered="false">未保存</NTag>
+    </header>
+
+    <NSpin :show="loading" class="compose-body min-h-0 flex-1 overflow-hidden">
+      <div
+        v-if="loadError"
+        class="flex items-center justify-between gap-[12px] p-[16px]"
+        role="alert"
       >
-    </div>
+        <span>{{ loadError }}</span>
+        <NButton v-if="canRetryLoad" secondary @click="loadProjectForEditing">重试</NButton>
+      </div>
+      <div
+        v-else
+        class="flex h-full min-h-0 flex-col gap-[12px] overflow-auto p-[16px] app-scrollbar"
+      >
+        <NForm
+          label-placement="top"
+          :disabled="busy"
+          class="shrink-0 rounded-[12px] border p-[14px]"
+        >
+          <NGrid :cols="2" :x-gap="12" class="compose-fields">
+            <NFormItemGi
+              label="项目名"
+              required
+              :feedback="submitted || form.projectName ? fields.projectNameError : undefined"
+              :validation-status="
+                (submitted || form.projectName) && fields.projectNameError ? 'error' : undefined
+              "
+            >
+              <NInput
+                v-model:value="form.projectName"
+                :readonly="editing"
+                placeholder="请输入项目名"
+              />
+            </NFormItemGi>
+            <NFormItemGi
+              label="文件名"
+              required
+              :feedback="submitted || form.fileName ? fields.fileNameError : undefined"
+              :validation-status="
+                (submitted || form.fileName) && fields.fileNameError ? 'error' : undefined
+              "
+            >
+              <NInput v-if="editing" :value="form.fileName" readonly placeholder="请输入文件名" />
+              <NSelect
+                v-else
+                v-model:value="form.fileName"
+                :options="fileNameOptions"
+                filterable
+                tag
+                placeholder="请输入文件名"
+              />
+            </NFormItemGi>
+            <NFormItemGi
+              label="配置文件目录"
+              required
+              :show-feedback="submitted && !!fields.workingDirError"
+              :feedback="submitted ? fields.workingDirError : undefined"
+              :validation-status="submitted && fields.workingDirError ? 'error' : undefined"
+            >
+              <div class="flex w-full min-w-0 gap-[8px]">
+                <NInput
+                  :value="form.workingDir"
+                  :readonly="editing"
+                  placeholder="请输入配置文件目录"
+                  @update:value="updateWorkingDir"
+                />
+                <NButton
+                  v-if="!editing"
+                  class="shrink-0"
+                  :disabled="!connectionId || busy"
+                  @click="pickerVisible = true"
+                  >选择目录</NButton
+                >
+              </div>
+            </NFormItemGi>
+            <NFormItemGi
+              :label="editing ? '保存后立即启动' : '创建后立即启动'"
+              :show-feedback="false"
+            >
+              <div class="flex h-[34px] items-center">
+                <NSwitch v-model:value="form.startAfterCreate" />
+              </div>
+            </NFormItemGi>
+          </NGrid>
+        </NForm>
+
+        <NTabs v-model:value="editorTab" type="line" class="compose-editor-tabs flex-1">
+          <template #suffix>
+            <NSpace v-if="editorTab === 'compose'" size="small">
+              <NDropdown
+                v-if="!editing"
+                trigger="click"
+                :options="templateOptions"
+                @select="applyTemplate"
+              >
+                <NButton size="small" secondary :disabled="busy">模板</NButton>
+              </NDropdown>
+              <NButton size="small" secondary :disabled="busy" @click="yamlEditor?.formatDocument()"
+                >格式化</NButton
+              >
+            </NSpace>
+          </template>
+          <NTabPane name="compose" tab="Compose YAML" display-directive="show">
+            <div class="flex h-full min-h-0 flex-col gap-[6px]">
+              <div v-if="yamlError" role="alert" class="text-[12px] text-[#ef4444]">
+                {{ yamlError }}
+              </div>
+              <div
+                class="min-h-0 flex-1 overflow-hidden rounded-[8px] border"
+                @focusout="yamlChecked = true"
+              >
+                <CodeEditor
+                  ref="yamlEditor"
+                  v-model="form.content"
+                  language="yaml"
+                  :readonly="busy"
+                />
+              </div>
+            </div>
+          </NTabPane>
+          <NTabPane name="env" display-directive="show:lazy">
+            <template #tab>
+              <span class="inline-flex items-center gap-[6px]"
+                >.env
+                <NTag v-if="envCount" size="small" round :bordered="false">{{
+                  envCount
+                }}</NTag></span
+              >
+            </template>
+            <div class="h-full min-h-0 overflow-hidden rounded-[8px] border">
+              <CodeEditor
+                :model-value="form.envContent ?? ''"
+                language="plaintext"
+                :readonly="busy"
+                @update:model-value="updateEnv"
+              />
+            </div>
+          </NTabPane>
+        </NTabs>
+      </div>
+    </NSpin>
+
+    <footer
+      class="flex shrink-0 items-center justify-between gap-[12px] border-t px-[18px] py-[12px]"
+    >
+      <NButton secondary :disabled="busy || !!loadError" @click="previewVisible = true"
+        >命令预览</NButton
+      >
+      <NSpace>
+        <NButton :disabled="creating" @click="requestClose">取消</NButton>
+        <NButton
+          type="primary"
+          :disabled="loading || !!loadError"
+          :loading="creating"
+          @click="submit"
+          >{{ editing ? '保存' : '创建' }}</NButton
+        >
+      </NSpace>
+    </footer>
+
     <FilePickerDialog
       v-model:show="pickerVisible"
       :connection-id="connectionId"
@@ -259,46 +542,59 @@ onMounted(() => void loadProjectForEditing())
       confirm-text="使用此目录"
       @confirm="picked"
     />
+    <NModal
+      v-model:show="previewVisible"
+      preset="card"
+      title="命令预览"
+      style="width: min(620px, 92vw)"
+    >
+      <pre
+        class="m-0 max-h-[360px] overflow-auto whitespace-pre-wrap break-all rounded-[8px] border p-[12px] font-mono text-[12px]"
+        >{{ preview }}</pre
+      >
+      <template #footer>
+        <NSpace justify="end">
+          <NButton @click="previewVisible = false">关闭</NButton>
+          <NButton type="primary" @click="copyPreview">复制命令</NButton>
+        </NSpace>
+      </template>
+    </NModal>
   </div>
 </template>
 
 <style scoped>
-.compose-editor {
-  border-radius: 0 !important;
+.compose-body {
+  container-type: inline-size;
 }
 
-.compose-form {
-  display: flex;
-  flex-direction: column;
-}
-
-.compose-editor-item {
-  flex: 1;
+.compose-body :deep(.n-spin-container),
+.compose-body :deep(.n-spin-content) {
+  height: 100%;
   min-height: 0;
 }
 
-.compose-editor-item :deep(.n-form-item-blank) {
-  min-height: 0;
+.compose-fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) !important;
 }
 
 .compose-editor-tabs {
-  min-height: 0;
-  height: 100%;
-  width: 100%;
-}
-
-.compose-editor-tabs :deep(.n-tabs-pane-wrapper) {
-  flex: 1;
-  overflow: hidden;
+  min-height: 180px;
 }
 
 .compose-editor-tabs :deep(.n-tabs-pane-wrapper),
 .compose-editor-tabs :deep(.n-tab-pane) {
+  flex: 1;
   min-height: 0;
-  height: 100%;
+  overflow: hidden;
 }
 
 .compose-editor-tabs :deep(.n-tab-pane) {
-  overflow: hidden;
+  height: 100%;
+}
+
+@container (max-width: 500px) {
+  .compose-fields {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 </style>
