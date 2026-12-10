@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ArrowUp, FolderAdd, Renew, Search, SortAscending, SortDescending } from '@vicons/carbon'
+import { ArrowUp, FolderAdd, Renew, Search } from '@vicons/carbon'
 import { computed, ref, watch } from 'vue'
 import { filesApi, type FileItem } from '@/api/files'
 import type { FileSortDirection, FileSortKey } from '@/stores/file'
 import { dirname, resolve } from '@/utils/path'
 import FileBrowserContent from './FileBrowserContent.vue'
+import FileSortMenu from './FileSortMenu.vue'
 import type {
   FilePickerConfirmPayload,
   FilePickerMode,
@@ -52,12 +53,6 @@ const showCreateDirectoryDialog = ref(false)
 const sortKey = ref<FileSortKey>('name')
 const sortDirection = ref<FileSortDirection>('asc')
 let loadToken = 0
-
-const sortOptions: { label: string; value: FileSortKey }[] = [
-  { label: '名称', value: 'name' },
-  { label: '大小', value: 'size' },
-  { label: '修改时间', value: 'modifyTime' },
-]
 
 function compareFileValue(left: FileItem, right: FileItem, key: FileSortKey) {
   if (key === 'size') {
@@ -223,10 +218,6 @@ function updateSortKey(key: FileSortKey) {
     sortDirection.value = 'asc'
   }
   sortKey.value = key
-}
-
-function toggleSortDirection() {
-  sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
 }
 
 async function loadFiles(path: string) {
@@ -418,32 +409,13 @@ function confirmSelection() {
               </NIcon>
             </template>
           </NInput>
-          <NSelect
-            :value="sortKey"
-            :options="sortOptions"
-            class="w-[116px] flex-none"
+          <FileSortMenu
+            v-model:sort-direction="sortDirection"
+            :sort-key="sortKey"
             :disabled="loading || !connectionId"
-            @update:value="updateSortKey"
+            button-size="small"
+            @update:sort-key="updateSortKey"
           />
-          <NTooltip>
-            <template #trigger>
-              <NButton
-                quaternary
-                size="small"
-                data-testid="sort-direction"
-                :disabled="loading || !connectionId"
-                @click="toggleSortDirection"
-              >
-                <template #icon>
-                  <NIcon>
-                    <SortAscending v-if="sortDirection === 'asc'" />
-                    <SortDescending v-else />
-                  </NIcon>
-                </template>
-              </NButton>
-            </template>
-            {{ sortDirection === 'asc' ? '升序' : '降序' }}
-          </NTooltip>
           <NButton
             quaternary
             size="small"

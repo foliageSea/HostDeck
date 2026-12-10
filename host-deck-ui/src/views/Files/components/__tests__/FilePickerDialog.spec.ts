@@ -1,4 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { NDropdown } from 'naive-ui'
 import { defineComponent } from 'vue'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { filesApi, type FileItem } from '@/api/files'
@@ -33,6 +34,7 @@ function createWrapper(props: Partial<InstanceType<typeof FilePickerDialog>['$pr
       ...props,
     },
     global: {
+      components: { NDropdown },
       stubs: {
         FileBrowserContent: defineComponent({
           name: 'FileBrowserContent',
@@ -62,15 +64,6 @@ function createWrapper(props: Partial<InstanceType<typeof FilePickerDialog>['$pr
           },
           template: '<input :value="value" @input="handleInput" />',
         }),
-        NSelect: defineComponent({
-          name: 'NSelect',
-          props: ['value', 'options', 'disabled'],
-          emits: ['update:value'],
-          template: '<select />',
-        }),
-        NTooltip: defineComponent({
-          template: '<span><slot name="trigger" /><slot /></span>',
-        }),
         NModal: defineComponent({
           props: ['show'],
           emits: ['update:show'],
@@ -79,6 +72,15 @@ function createWrapper(props: Partial<InstanceType<typeof FilePickerDialog>['$pr
       },
     },
   })
+}
+
+function getSortMenu() {
+  return new DOMWrapper(document.body).get('[role="menu"][aria-label="排序"]')
+}
+
+async function selectSortOption(wrapper: ReturnType<typeof createWrapper>, text: string) {
+  await wrapper.get('button[aria-label="排序"]').trigger('click')
+  await getSortMenu().findAll('[role="menuitemradio"]').find((option) => option.text() === text)!.trigger('click')
 }
 
 function getBrowser(wrapper: ReturnType<typeof createWrapper>) {
@@ -128,20 +130,21 @@ describe('FilePickerDialog', () => {
     const wrapper = createWrapper()
     await flushPromises()
 
-    const browser = getBrowser(wrapper)
-    const sortSelect = wrapper.findComponent({ name: 'NSelect' })
-    expect(browser.props('files')).toEqual([directoryItem, archiveFile, recentFile])
+    try {
+      const browser = getBrowser(wrapper)
+      expect(browser.props('files')).toEqual([directoryItem, archiveFile, recentFile])
 
-    sortSelect.vm.$emit('update:value', 'size')
-    await wrapper.vm.$nextTick()
-    expect(browser.props('files')).toEqual([directoryItem, recentFile, archiveFile])
+      await selectSortOption(wrapper, '大小')
+      expect(browser.props('files')).toEqual([directoryItem, recentFile, archiveFile])
 
-    sortSelect.vm.$emit('update:value', 'modifyTime')
-    await wrapper.vm.$nextTick()
-    expect(browser.props('files')).toEqual([directoryItem, archiveFile, recentFile])
+      await selectSortOption(wrapper, '修改时间')
+      expect(browser.props('files')).toEqual([directoryItem, archiveFile, recentFile])
+    } finally {
+      wrapper.unmount()
+    }
   })
 
-  it('toggles sort direction and resets to ascending when changing the field', async () => {
+  it('shows the active field and direction, and resets to ascending when changing the field', async () => {
     const olderFile: FileItem = {
       filename: 'older.log',
       isDirectory: false,
@@ -160,16 +163,24 @@ describe('FilePickerDialog', () => {
 
     const wrapper = createWrapper()
     await flushPromises()
-    const browser = getBrowser(wrapper)
-    const sortSelect = wrapper.findComponent({ name: 'NSelect' })
-    const directionButton = wrapper.find('[data-testid="sort-direction"]')
+    try {
+      const browser = getBrowser(wrapper)
+      expect(browser.props('files')).toEqual([newerFile, olderFile])
 
-    await directionButton.trigger('click')
-    expect(browser.props('files')).toEqual([olderFile, newerFile])
+      await selectSortOption(wrapper, '降序')
+      expect(browser.props('files')).toEqual([olderFile, newerFile])
 
-    sortSelect.vm.$emit('update:value', 'size')
-    await wrapper.vm.$nextTick()
-    expect(browser.props('files')).toEqual([olderFile, newerFile])
+      await wrapper.get('button[aria-label="排序"]').trigger('click')
+      const menu = getSortMenu()
+      expect(menu.findAll('[aria-checked="true"]').map((option) => option.text())).toEqual(['名称', '降序'])
+      await menu.findAll('[role="menuitemradio"]').find((option) => option.text() === '大小')!.trigger('click')
+      expect(browser.props('files')).toEqual([olderFile, newerFile])
+
+      await wrapper.get('button[aria-label="排序"]').trigger('click')
+      expect(getSortMenu().findAll('[aria-checked="true"]').map((option) => option.text())).toEqual(['大小', '升序'])
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('navigates into directories on open', async () => {

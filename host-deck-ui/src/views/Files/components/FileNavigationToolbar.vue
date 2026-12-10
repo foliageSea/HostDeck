@@ -1,27 +1,16 @@
 <script setup lang="ts">
-import { computed, h, type Component } from 'vue'
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Checkmark,
-  Grid,
-  Help,
-  List,
-  Renew,
-  SortAscending,
-  SortDescending,
-} from '@vicons/carbon'
+import { computed, type Component } from 'vue'
+import { ArrowLeft, ArrowRight, ArrowUp, Grid, Help, List, Renew } from '@vicons/carbon'
 import { Columns3 } from '@lucide/vue'
-import type { DropdownDividerOption, DropdownOption } from 'naive-ui'
-import type { FileSortKey, FileViewMode } from '@/stores/file'
+import type { FileSortDirection, FileSortKey, FileViewMode } from '@/stores/file'
 import { useSettingsStore } from '@/stores/settings'
+import FileSortMenu from './FileSortMenu.vue'
 
 const props = defineProps<{
   canGoBack: boolean
   canGoForward: boolean
   search: string
-  sortDirection: 'asc' | 'desc'
+  sortDirection: FileSortDirection
   sortKey: FileSortKey
   viewMode: FileViewMode
 }>()
@@ -53,42 +42,6 @@ function cycleViewMode() {
 }
 
 const settingsStore = useSettingsStore()
-const sortFields = [
-  { label: '名称', key: 'name' },
-  { label: '大小', key: 'size' },
-  { label: '修改时间', key: 'modifyTime' },
-] as const satisfies readonly { label: string; key: FileSortKey }[]
-
-function sortOption(label: string, key: string, selected: boolean): DropdownOption {
-  return {
-    key,
-    label: () => h('span', { class: 'flex items-center justify-between gap-[16px]' }, [
-      label,
-      selected ? h(Checkmark, { class: 'h-[16px] w-[16px] opacity-65', 'aria-hidden': 'true' }) : null,
-    ]),
-    props: {
-      role: 'menuitemradio',
-      'aria-checked': selected,
-    },
-  }
-}
-
-const sortOptions = computed<(DropdownOption | DropdownDividerOption)[]>(() => [
-  ...sortFields.map(({ label, key }) => sortOption(label, key, props.sortKey === key)),
-  { type: 'divider', key: 'sort-divider' },
-  sortOption('升序', 'asc', props.sortDirection === 'asc'),
-  sortOption('降序', 'desc', props.sortDirection === 'desc'),
-])
-
-function selectSortOption(key: string | number) {
-  if (key === 'asc' || key === 'desc') {
-    if (key !== props.sortDirection) emit('toggleSortDirection')
-    return
-  }
-
-  const field = sortFields.find((option) => option.key === key)
-  if (field && field.key !== props.sortKey) emit('update:sortKey', field.key)
-}
 </script>
 
 <template>
@@ -144,23 +97,12 @@ function selectSortOption(key: string | number) {
         style="width: min(160px, 45vw); max-width: 160px; min-width: 0"
         @update:value="(value: string) => emit('update:search', value)"
       />
-      <NDropdown
-        trigger="click"
-        placement="bottom-end"
-        size="small"
-        :options="sortOptions"
-        :menu-props="() => ({ role: 'menu', 'aria-label': '排序' })"
-        @select="selectSortOption"
-      >
-        <NButton quaternary aria-label="排序" aria-haspopup="menu">
-          <template #icon>
-            <NIcon :size="18" aria-hidden="true">
-              <SortAscending v-if="sortDirection === 'asc'" />
-              <SortDescending v-else />
-            </NIcon>
-          </template>
-        </NButton>
-      </NDropdown>
+      <FileSortMenu
+        :sort-key="sortKey"
+        :sort-direction="sortDirection"
+        @update:sort-key="emit('update:sortKey', $event)"
+        @update:sort-direction="emit('toggleSortDirection')"
+      />
       <div class="flex items-center gap-[8px]">
         <NTooltip>
           <template #trigger>
