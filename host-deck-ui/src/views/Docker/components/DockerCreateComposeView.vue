@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
         role="alert"
       >
         <span>{{ loadError }}</span>
-        <NButton v-if="canRetryLoad" secondary @click="loadProjectForEditing">重试</NButton>
+        <NButton round ghost v-if="canRetryLoad" @click="loadProjectForEditing">重试</NButton>
       </div>
       <div
         v-else
@@ -440,8 +440,9 @@ onBeforeUnmount(() => {
                   @update:value="updateWorkingDir"
                 />
                 <NButton
-                  v-if="!editing"
+                  round
                   ghost
+                  v-if="!editing"
                   class="shrink-0"
                   :disabled="!connectionId || busy"
                   @click="pickerVisible = true"
@@ -469,9 +470,9 @@ onBeforeUnmount(() => {
                 :options="templateOptions"
                 @select="applyTemplate"
               >
-                <NButton size="small" secondary :disabled="busy">模板</NButton>
+                <NButton round ghost size="small" :disabled="busy">模板</NButton>
               </NDropdown>
-              <NButton size="small" secondary :disabled="busy" @click="yamlEditor?.formatDocument()"
+              <NButton round ghost size="small" :disabled="busy" @click="yamlEditor?.formatDocument()"
                 >格式化</NButton
               >
             </NSpace>
@@ -517,14 +518,15 @@ onBeforeUnmount(() => {
     </NSpin>
 
     <footer
-      class="flex shrink-0 items-center justify-between gap-[12px] border-t px-[18px] py-[12px]"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-[8px] border-t px-[18px] py-[12px]"
     >
-      <NButton secondary :disabled="busy || !!loadError" @click="previewVisible = true"
+      <NButton round ghost :disabled="busy || !!loadError" @click="previewVisible = true"
         >命令预览</NButton
       >
-      <NSpace>
-        <NButton :disabled="creating" @click="requestClose">取消</NButton>
+      <NSpace class="ml-auto">
+        <NButton round quaternary :disabled="creating" @click="requestClose">取消</NButton>
         <NButton
+          round
           type="primary"
           :disabled="loading || !!loadError"
           :loading="creating"
@@ -555,8 +557,8 @@ onBeforeUnmount(() => {
       >
       <template #footer>
         <NSpace justify="end">
-          <NButton @click="previewVisible = false">关闭</NButton>
-          <NButton type="primary" @click="copyPreview">复制命令</NButton>
+          <NButton round quaternary @click="previewVisible = false">关闭</NButton>
+          <NButton round ghost @click="copyPreview">复制命令</NButton>
         </NSpace>
       </template>
     </NModal>

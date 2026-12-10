@@ -60,7 +60,7 @@ function hasFieldError(row: KeyValueRow, field: 'key' | 'value') {
   <div role="group" :aria-labelledby="titleId" class="flex flex-col gap-[8px]">
     <div class="flex items-center justify-between gap-[8px]">
       <span :id="titleId" class="text-[13px] font-500">{{ title }}</span>
-      <NButton size="small" secondary :disabled="disabled" @click="addRow">
+      <NButton round ghost size="small" :disabled="disabled" @click="addRow">
         <template #icon
           ><NIcon><AddOutline /></NIcon
         ></template>

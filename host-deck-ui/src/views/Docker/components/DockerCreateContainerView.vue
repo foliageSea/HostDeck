@@ -661,6 +661,10 @@ watch(
       </div>
 
       <NButton
+
+        round
+
+        ghost
         size="small"
         :loading="loadingImages || loadingVolumes"
         @click="refreshResources"
@@ -755,10 +759,10 @@ watch(
                   个端口、{{ pendingImageDefaults.volumes.length }} 个挂载目录），未自动覆盖当前配置。
                 </span>
                 <NSpace size="small">
-                  <NButton size="tiny" type="primary" secondary @click="applyPendingImageDefaults">
+                  <NButton round ghost size="small" @click="applyPendingImageDefaults">
                     应用默认配置
                   </NButton>
-                  <NButton size="tiny" quaternary @click="pendingImageDefaults = null">
+                  <NButton round quaternary size="small" @click="pendingImageDefaults = null">
                     忽略
                   </NButton>
                 </NSpace>
@@ -779,9 +783,10 @@ watch(
               </div>
               <NSpace size="small">
                 <NButton
+                  round
+                  ghost
                   v-if="selectedImage"
-                  size="tiny"
-                  secondary
+                  size="small"
                   :loading="loadingImageDefaults"
                   @click="fetchImageDefaults(selectedImage, true)"
                 >
@@ -790,7 +795,7 @@ watch(
                   </template>
                   从镜像提取
                 </NButton>
-                <NButton size="tiny" type="primary" secondary @click="addPortRow">
+                <NButton round ghost size="small" @click="addPortRow">
                   <template #icon>
                     <NIcon><AddOutline /></NIcon>
                   </template>
@@ -851,7 +856,7 @@ watch(
                   v-if="!row.hostPort.trim() && row.containerPort.trim() && !validation.portRowErrors[row.id]"
                   class="flex items-center pl-[2px]"
                 >
-                  <NButton text type="primary" size="tiny" @click="fillHostPortFromContainer(row)">
+                  <NButton round ghost size="small" @click="fillHostPortFromContainer(row)">
                     同容器端口 ({{ row.containerPort }})
                   </NButton>
                 </div>
@@ -878,7 +883,7 @@ watch(
                 <NTag size="small" round :bordered="false">{{ activeVolumeCount }}</NTag>
               </div>
               <NSpace size="small">
-                <NButton size="tiny" type="primary" secondary @click="addVolumeRow">
+                <NButton round ghost size="small" @click="addVolumeRow">
                   <template #icon>
                     <NIcon><AddOutline /></NIcon>
                   </template>
@@ -915,7 +920,8 @@ watch(
                       @update:value="markVolumesTouched"
                     />
                     <NButton
-                      secondary
+                      ghost
+                      aria-label="浏览宿主机路径"
                       :disabled="!activeConnectionId"
                       title="浏览宿主机路径"
                       @click="openVolumePicker(row)"
@@ -992,8 +998,10 @@ watch(
                 <NTag size="small" round :bordered="false">{{ activeEnvCount }}</NTag>
               </div>
               <NSpace size="small" align="center">
-                <NButtonGroup size="tiny">
+                <NButtonGroup size="small">
                   <NButton
+                    round
+                    :aria-pressed="envEditorMode === 'table'"
                     :type="envEditorMode === 'table' ? 'primary' : 'default'"
                     :secondary="envEditorMode === 'table'"
                     @click="switchEnvMode('table')"
@@ -1001,6 +1009,8 @@ watch(
                     表格编辑
                   </NButton>
                   <NButton
+                    round
+                    :aria-pressed="envEditorMode === 'bulk'"
                     :type="envEditorMode === 'bulk' ? 'primary' : 'default'"
                     :secondary="envEditorMode === 'bulk'"
                     @click="switchEnvMode('bulk')"
@@ -1009,10 +1019,10 @@ watch(
                   </NButton>
                 </NButtonGroup>
                 <NButton
+                  round
+                  ghost
                   v-if="envEditorMode === 'table'"
-                  size="tiny"
-                  type="primary"
-                  secondary
+                  size="small"
                   @click="addEnvRow"
                 >
                   <template #icon>
@@ -1124,10 +1134,10 @@ watch(
                     <div class="flex flex-wrap items-center justify-between gap-[8px]">
                       <span class="text-[13px] font-500">启动命令 CMD</span>
                       <NSpace size="small">
-                        <NButton size="tiny" quaternary @click="showCmdSplit = !showCmdSplit">
+                        <NButton round ghost size="small" @click="showCmdSplit = !showCmdSplit">
                           从命令拆分
                         </NButton>
-                        <NButton size="tiny" secondary @click="addArgItem('cmd')">
+                        <NButton round ghost size="small" @click="addArgItem('cmd')">
                           <template #icon>
                             <NIcon><AddOutline /></NIcon>
                           </template>
@@ -1143,7 +1153,7 @@ watch(
                         placeholder="请输入启动命令"
                         @keyup.enter="applyCommandSplit('cmd')"
                       />
-                      <NButton type="primary" secondary @click="applyCommandSplit('cmd')">
+                      <NButton round ghost @click="applyCommandSplit('cmd')">
                         拆分填入
                       </NButton>
                     </div>
@@ -1195,13 +1205,14 @@ watch(
                       <span class="text-[13px] font-500">Entrypoint</span>
                       <NSpace size="small">
                         <NButton
-                          size="tiny"
-                          quaternary
+                          round
+                          ghost
+                          size="small"
                           @click="showEntrypointSplit = !showEntrypointSplit"
                         >
                           从命令拆分
                         </NButton>
-                        <NButton size="tiny" secondary @click="addArgItem('entrypoint')">
+                        <NButton round ghost size="small" @click="addArgItem('entrypoint')">
                           <template #icon>
                             <NIcon><AddOutline /></NIcon>
                           </template>
@@ -1218,8 +1229,8 @@ watch(
                         @keyup.enter="applyCommandSplit('entrypoint')"
                       />
                       <NButton
-                        type="primary"
-                        secondary
+                        round
+                        ghost
                         @click="applyCommandSplit('entrypoint')"
                       >
                         拆分填入
@@ -1277,23 +1288,23 @@ watch(
     </NSpin>
 
     <div
-      class="flex shrink-0 items-center justify-between gap-[12px] border-t px-[18px] py-[12px] backdrop-blur-[14px] shadow-[0_-16px_36px_rgba(15,23,42,0.12)]"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-[8px] border-t px-[18px] py-[12px] backdrop-blur-[14px] shadow-[0_-16px_36px_rgba(15,23,42,0.12)]"
       :class="
         settingsStore.isDark
           ? 'border-[rgba(148,163,184,0.14)] bg-[rgba(15,23,42,0.62)]'
           : 'border-[rgba(148,163,184,0.22)] bg-[rgba(248,250,252,0.68)]'
       "
     >
-      <NButton secondary @click="showCommandPreview = true">
+      <NButton round ghost @click="showCommandPreview = true">
         <template #icon>
           <NIcon><CodeSlashOutline /></NIcon>
         </template>
         命令预览
       </NButton>
 
-      <NSpace>
-        <NButton @click="requestClose">取消</NButton>
-        <NButton type="primary" :loading="creatingContainer" @click="submitContainer">{{
+      <NSpace class="ml-auto">
+        <NButton round quaternary @click="requestClose">取消</NButton>
+        <NButton round type="primary" :loading="creatingContainer" @click="submitContainer">{{
           editing ? '保存并重建' : '创建容器'
         }}</NButton>
       </NSpace>
@@ -1325,8 +1336,8 @@ watch(
       >{{ dockerRunPreview }}</pre>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <NButton @click="showCommandPreview = false">关闭</NButton>
-          <NButton type="primary" @click="copyDockerRunPreview">
+          <NButton round quaternary @click="showCommandPreview = false">关闭</NButton>
+          <NButton round ghost @click="copyDockerRunPreview">
             <template #icon>
               <NIcon><CopyOutline /></NIcon>
             </template>

@@ -299,7 +299,7 @@ async function copyCommandPreview() {
           aria-label="命令预览"
           tabindex="0"
         ><code>{{ commandPreview }}</code></pre>
-        <NButton class="self-end" secondary :disabled="pending" @click="copyCommandPreview">
+        <NButton round ghost class="self-end" :disabled="pending" @click="copyCommandPreview">
           <template #icon
             ><NIcon><CopyOutline /></NIcon
           ></template>
@@ -311,7 +311,8 @@ async function copyCommandPreview() {
     <template #action>
       <div class="flex flex-wrap items-center justify-between gap-[8px]">
         <NButton
-          secondary
+          round
+          ghost
           :disabled="pending"
           :aria-expanded="showCommandPreview"
           :aria-controls="showCommandPreview ? previewId : undefined"
@@ -323,8 +324,9 @@ async function copyCommandPreview() {
           命令预览
         </NButton>
         <div class="ml-auto flex gap-[8px]">
-          <NButton :disabled="pending" @click="updateVisibility(false)">取消</NButton>
+          <NButton round quaternary :disabled="pending" @click="updateVisibility(false)">取消</NButton>
           <NButton
+            round
             type="primary"
             attr-type="submit"
             :form="formId"
