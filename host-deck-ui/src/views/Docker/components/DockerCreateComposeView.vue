@@ -441,6 +441,7 @@ onBeforeUnmount(() => {
                 />
                 <NButton
                   v-if="!editing"
+                  ghost
                   class="shrink-0"
                   :disabled="!connectionId || busy"
                   @click="pickerVisible = true"
