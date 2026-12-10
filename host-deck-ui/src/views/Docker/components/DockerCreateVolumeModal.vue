@@ -8,13 +8,13 @@ import {
   NInput,
   NModal,
   NSelect,
-  NTag,
   useThemeVars,
 } from 'naive-ui'
 import { CodeSlashOutline, CopyOutline } from '@vicons/ionicons5'
 import type { DockerCreateVolumePayload } from '@/api/docker'
 import { getUiApi } from '@/lib/ui'
 import DockerKeyValueEditor from './DockerKeyValueEditor.vue'
+import DockerResourceAdvancedCollapse from './DockerResourceAdvancedCollapse.vue'
 import {
   buildCreateVolumePayload,
   buildDockerVolumeCreatePreview,
@@ -49,7 +49,7 @@ const previewId = `${formId}-preview`
 const form = ref(createInitialVolumeFormState())
 const submitted = ref(false)
 const submitQueued = ref(false)
-const advancedExpanded = ref(false)
+const advancedExpanded = ref<Array<string | number>>([])
 const showCommandPreview = ref(false)
 
 const pending = computed(() => props.submitting || submitQueued.value)
@@ -76,16 +76,10 @@ watch(
     if (!visible) return
     form.value = createInitialVolumeFormState()
     submitted.value = false
-    advancedExpanded.value = false
+    advancedExpanded.value = []
     showCommandPreview.value = false
   },
 )
-
-function updateAdvanced(event: Event) {
-  if (event.currentTarget instanceof HTMLDetailsElement) {
-    advancedExpanded.value = event.currentTarget.open
-  }
-}
 
 function updateVisibility(visible: boolean) {
   if (!pending.value) emit('update:show', visible)
@@ -98,7 +92,7 @@ function handleSubmit() {
   const result = validation.value
   if (!result.valid) {
     if (Object.keys(result.optionRowErrors).length || Object.keys(result.labelRowErrors).length) {
-      advancedExpanded.value = true
+      advancedExpanded.value = ['advanced']
     }
     if (result.nameError || result.driverError) {
       void nextTick(() => document.getElementById(result.nameError ? nameId : driverId)?.focus())
@@ -196,48 +190,31 @@ async function copyCommandPreview() {
         </NFormItem>
       </div>
 
-      <details
-        :open="advancedExpanded"
-        class="rounded-[10px] border"
-        :style="{ borderColor: themeVars.borderColor }"
-        @toggle="updateAdvanced"
+      <DockerResourceAdvancedCollapse
+        v-model:expanded-names="advancedExpanded"
+        :active-count="activeAdvancedCount"
       >
-        <summary class="cursor-pointer rounded-[10px] px-[12px] py-[10px]">
-          高级配置
-          <NTag
-            v-if="!advancedExpanded && activeAdvancedCount"
-            class="ml-[4px]"
-            size="small"
-            round
-            :bordered="false"
-          >
-            {{ activeAdvancedCount }}
-          </NTag>
-        </summary>
-
-        <div class="flex flex-col gap-[16px] px-[12px] pb-[12px]">
-          <DockerKeyValueEditor
-            v-model:rows="form.options"
-            title="驱动选项"
-            prefix="vol-opt"
-            key-label="选项名"
-            value-label="选项值"
-            add-text="添加选项"
-            :errors="submitted ? validation.optionRowErrors : undefined"
-            :disabled="pending"
-          />
-          <DockerKeyValueEditor
-            v-model:rows="form.labels"
-            title="标签"
-            prefix="vol-label"
-            key-label="标签名"
-            value-label="标签值"
-            add-text="添加标签"
-            :errors="submitted ? validation.labelRowErrors : undefined"
-            :disabled="pending"
-          />
-        </div>
-      </details>
+        <DockerKeyValueEditor
+          v-model:rows="form.options"
+          title="驱动选项"
+          prefix="vol-opt"
+          key-label="选项名"
+          value-label="选项值"
+          add-text="添加选项"
+          :errors="submitted ? validation.optionRowErrors : undefined"
+          :disabled="pending"
+        />
+        <DockerKeyValueEditor
+          v-model:rows="form.labels"
+          title="标签"
+          prefix="vol-label"
+          key-label="标签名"
+          value-label="标签值"
+          add-text="添加标签"
+          :errors="submitted ? validation.labelRowErrors : undefined"
+          :disabled="pending"
+        />
+      </DockerResourceAdvancedCollapse>
 
       <div v-if="showCommandPreview" :id="previewId" class="flex flex-col gap-[8px]">
         <pre

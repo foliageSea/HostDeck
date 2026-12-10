@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { NModal, NSelect } from 'naive-ui'
+import { NCollapse, NModal, NSelect, NTag } from 'naive-ui'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import DockerCreateNetworkModal from '../DockerCreateNetworkModal.vue'
@@ -30,6 +30,32 @@ afterEach(() => {
 })
 
 describe('Docker resource create forms', () => {
+  it.each([
+    { resource: 'network', component: DockerCreateNetworkModal },
+    { resource: 'volume', component: DockerCreateVolumeModal },
+  ])('toggles $resource advanced settings without losing edits', async ({ component }) => {
+    const wrapper = mountModal(component)
+    const collapse = wrapper.getComponent(NCollapse)
+    const toggle = collapse.get('button[aria-expanded]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(collapse.find('[role="group"]').exists()).toBe(false)
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    clickButton('添加标签')
+    await nextTick()
+    const labelKey = 'input[placeholder="请输入标签名"]'
+    await collapse.get(labelKey).setValue('app')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(collapse.getComponent(NTag).text()).toBe('1')
+
+    await toggle.trigger('click')
+    expect(collapse.findComponent(NTag).exists()).toBe(false)
+    expect(collapse.get<HTMLInputElement>(labelKey).element.value).toBe('app')
+  })
+
   it('only submits supported network switches and previews the same payload', async () => {
     const wrapper = mountModal(DockerCreateNetworkModal)
     await wrapper.get('input[placeholder="请输入网络名称"]').setValue(' app-net ')
@@ -87,12 +113,16 @@ describe('Docker resource create forms', () => {
     expect(wrapper.emitted('submit')).toBeUndefined()
 
     await name.setValue(' cache ')
-    await wrapper.get('summary').trigger('click')
+    const toggle = wrapper.getComponent(NCollapse).get('button[aria-expanded]')
+    await toggle.trigger('click')
     clickButton('添加选项')
     await nextTick()
     await wrapper.get('input[placeholder="请输入选项名"]').setValue('type')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
     clickButton('创建')
     await nextTick()
+    expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[role="alert"]').text()).toContain('不能为空')
     expect(wrapper.get('input[placeholder="请输入选项值"]').attributes('aria-invalid')).toBe('true')
     expect(wrapper.emitted('submit')).toBeUndefined()
