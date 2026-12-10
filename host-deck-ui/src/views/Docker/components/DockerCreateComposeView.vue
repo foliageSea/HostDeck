@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { LogoDocker } from '@vicons/ionicons5'
+import { FolderOpenOutline, LogoDocker } from '@vicons/ionicons5'
 import CodeEditor from '@/components/editor/CodeEditor.vue'
 import { dockerApi, type DockerComposeCreatePayload, type DockerComposeProject } from '@/api/docker'
 import { filesApi } from '@/api/files'
@@ -440,14 +440,19 @@ onBeforeUnmount(() => {
                   @update:value="updateWorkingDir"
                 />
                 <NButton
-                  round
-                  ghost
                   v-if="!editing"
+                  circle
+                  ghost
                   class="shrink-0"
+                  aria-label="选择目录"
+                  title="选择目录"
                   :disabled="!connectionId || busy"
                   @click="pickerVisible = true"
-                  >选择目录</NButton
                 >
+                  <template #icon>
+                    <NIcon aria-hidden="true"><FolderOpenOutline /></NIcon>
+                  </template>
+                </NButton>
               </div>
             </NFormItemGi>
             <NFormItemGi
