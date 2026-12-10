@@ -24,10 +24,11 @@ describe('DesktopDock', () => {
     setActivePinia(createPinia())
   })
 
-  function mountDock() {
+  function mountDock(animate = false) {
     return shallowMount(DesktopDock, {
       global: {
         stubs: {
+          TransitionGroup: !animate,
           AppIcon: { template: '<span />' },
           DesktopMenu: true,
           DesktopTooltip: { template: '<div><slot name="trigger" /><slot /></div>' },
@@ -61,6 +62,30 @@ describe('DesktopDock', () => {
     await desktopStore.requestCloseWindow(grandchildId)
     await nextTick()
     expect(wrapper.find(`[data-dock-window-id="${grandchildId}"]`).exists()).toBe(false)
+  })
+
+  it('animates pinned apps and the first child window on the same track', async () => {
+    const desktopStore = useDesktopStore()
+    const wrapper = mountDock(true)
+    const track = wrapper.get('.dock-track')
+    const parentId = desktopStore.openWindow('files')!
+
+    expect(track.find('.dock-app-enter-active').exists()).toBe(false)
+    expect(track.findAll('.dock-separator')).toHaveLength(1)
+
+    desktopStore.pinAppToDock('settings')
+    const childId = desktopStore.openWindow('editor', { title: '配置文件' }, { parentId })!
+    await nextTick()
+
+    const pinned = track.get('button[aria-label="设置"]').element.closest('[data-dock-slot]')!
+    const child = track.get(`[data-dock-window-id="${childId}"]`).element
+    const separator = child.previousElementSibling!
+    for (const slot of [pinned, separator, child]) {
+      expect(slot.parentElement).toBe(track.element)
+      expect(slot.getAttribute('class')).toContain('dock-app-enter-active')
+    }
+    expect(separator.classList.contains('dock-separator')).toBe(true)
+    wrapper.unmount()
   })
 
   it('keeps the dock surface centered without a transform so its blur samples the wallpaper', () => {

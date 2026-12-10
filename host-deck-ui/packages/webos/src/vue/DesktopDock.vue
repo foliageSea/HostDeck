@@ -30,6 +30,7 @@ const draggedAppId = ref<DesktopAppId | null>(null)
 const dragOverAppId = ref<DesktopAppId | null>(null)
 const dragOverSide = ref<'before' | 'after'>('before')
 const dockScale = ref(1)
+const dockMoveClass = ref('dock-no-move')
 let dockResizeObserver: ResizeObserver | undefined
 const isVertical = computed(() => settingsStore.dockPosition !== 'bottom')
 const dockAxis = computed(() => (isVertical.value ? 'vertical' : 'horizontal'))
@@ -85,26 +86,16 @@ const dockApps = computed<AppConfig[]>(() =>
 const childWindows = computed(() =>
   desktopStore.windows.filter((window) => window.parentId && !window.isClosing),
 )
+const hasDockEntries = computed(() => dockApps.value.length + childWindows.value.length > 0)
+const hasChildSeparator = computed(() => dockApps.value.length > 0 && childWindows.value.length > 0)
 const dockStyle = computed<CSSProperties>(() => {
-  const scale = dockScale.value
-  const dockRadius =
-    settingsStore.cornerStyle === 'square'
-      ? 0
-      : settingsStore.cornerStyle === 'soft'
-        ? 10 * scale
-        : 18 * scale
+  const radius =
+    settingsStore.cornerStyle === 'square' ? 0 : settingsStore.cornerStyle === 'soft' ? 10 : 18
   return {
-    '--dock-gap': `${12 * scale}px`,
-    '--dock-item-size': `${52 * scale}px`,
-    '--dock-padding': `${10 * scale}px`,
-    '--dock-running-indicator-offset': `${7 * scale}px`,
-    '--dock-running-indicator-size': `${Math.max(3, 5 * scale)}px`,
-    '--dock-separator-size': `${34 * scale}px`,
-    '--dock-track-edge-padding': `${20 * scale}px`,
-    borderRadius: `${dockRadius}px`,
+    '--webos-dock-scale': dockScale.value,
+    borderRadius: `calc(${radius}px * var(--webos-dock-scale))`,
   }
 })
-const dockIconSize = computed(() => 52 * dockScale.value)
 
 function updateDockScale() {
   const zone = hoverZone.value
@@ -116,7 +107,7 @@ function updateDockScale() {
   dockScale.value = calculateDockScale({
     availableSize,
     itemCount: 1 + dockApps.value.length + childWindows.value.length,
-    separatorCount: childWindows.value.length > 0 ? 2 : 1,
+    separatorCount: Number(hasDockEntries.value) + Number(hasChildSeparator.value),
     vertical,
   })
 }
@@ -169,6 +160,16 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('pointerdown', handleGlobalPointerDown, true)
   dockResizeObserver?.disconnect()
+})
+
+watch(dockApps, (apps, previous) => {
+  // Slot sizing handles insertions/removals; FLIP is only needed to animate reordering.
+  if (apps.length !== previous.length || !apps.some((app, index) => app.id !== previous[index]?.id))
+    return
+  dockMoveClass.value = 'dock-app-move'
+  void nextTick(() => {
+    dockMoveClass.value = 'dock-no-move'
+  })
 })
 
 watch(
@@ -391,207 +392,196 @@ function openLaunchpad() {
       :style="dockStyle"
       @contextmenu.prevent
     >
-      <div class="dock-track" :class="{ 'dock-track-vertical': isVertical }">
-        <DesktopTooltip :side="tooltipSide">
-          <template #trigger>
-            <button
-              type="button"
-              class="launchpad-trigger dock-item flex shrink-0 items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
-              data-dock-slot
-              aria-label="打开启动台"
-              @click="openLaunchpad"
-            >
-              <svg
-                class="launchpad-icon"
-                viewBox="0 0 128 128"
-                :width="dockIconSize"
-                :height="dockIconSize"
-                aria-hidden="true"
+      <TransitionGroup
+        name="dock-app"
+        :move-class="dockMoveClass"
+        tag="div"
+        class="dock-track"
+        :class="{ 'dock-track-vertical': isVertical }"
+      >
+        <div key="launchpad" class="dock-entry" data-dock-slot>
+          <DesktopTooltip :side="tooltipSide">
+            <template #trigger>
+              <button
+                type="button"
+                class="dock-item flex shrink-0 items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
+                aria-label="打开启动台"
+                @click="openLaunchpad"
               >
-                <defs>
-                  <linearGradient
-                    id="launchpad-bg"
-                    x1="64"
-                    y1="6"
-                    x2="64"
-                    y2="122"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop stop-color="#F7F8FB" />
-                    <stop offset="1" stop-color="#B9BFCC" />
-                  </linearGradient>
-                  <linearGradient
-                    id="launchpad-rim"
-                    x1="20"
-                    y1="8"
-                    x2="64"
-                    y2="70"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop stop-color="#FFFFFF" />
-                    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-blue" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#5AC8FA" />
-                    <stop offset="1" stop-color="#2F7BF5" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-green" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#6EE7A0" />
-                    <stop offset="1" stop-color="#22A861" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-orange" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#FFC15A" />
-                    <stop offset="1" stop-color="#F97316" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-pink" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#FF8FB0" />
-                    <stop offset="1" stop-color="#E11D48" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-purple" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#A78BFA" />
-                    <stop offset="1" stop-color="#6D28D9" />
-                  </linearGradient>
-                  <linearGradient id="launchpad-slate" x1="0" y1="0" x2="0" y2="1">
-                    <stop stop-color="#6B7280" />
-                    <stop offset="1" stop-color="#374151" />
-                  </linearGradient>
-                </defs>
-                <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#launchpad-bg)" />
-                <rect
-                  x="6.75"
-                  y="6.75"
-                  width="114.5"
-                  height="114.5"
-                  rx="29.25"
-                  fill="none"
-                  stroke="url(#launchpad-rim)"
-                  stroke-width="1.5"
-                />
-                <rect x="28" y="28" width="20" height="20" rx="6" fill="url(#launchpad-blue)" />
-                <rect x="54" y="28" width="20" height="20" rx="6" fill="url(#launchpad-green)" />
-                <rect x="80" y="28" width="20" height="20" rx="6" fill="url(#launchpad-orange)" />
-                <rect x="28" y="54" width="20" height="20" rx="6" fill="url(#launchpad-pink)" />
-                <rect x="54" y="54" width="20" height="20" rx="6" fill="url(#launchpad-purple)" />
-                <rect x="80" y="54" width="20" height="20" rx="6" fill="url(#launchpad-slate)" />
-                <rect x="28" y="80" width="20" height="20" rx="6" fill="url(#launchpad-orange)" />
-                <rect x="54" y="80" width="20" height="20" rx="6" fill="url(#launchpad-blue)" />
-                <rect x="80" y="80" width="20" height="20" rx="6" fill="url(#launchpad-green)" />
-              </svg>
-            </button>
-          </template>
-          启动台
-        </DesktopTooltip>
+                <svg class="launchpad-icon" viewBox="0 0 128 128" aria-hidden="true">
+                  <defs>
+                    <linearGradient
+                      id="launchpad-bg"
+                      x1="64"
+                      y1="6"
+                      x2="64"
+                      y2="122"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stop-color="#F7F8FB" />
+                      <stop offset="1" stop-color="#B9BFCC" />
+                    </linearGradient>
+                    <linearGradient
+                      id="launchpad-rim"
+                      x1="20"
+                      y1="8"
+                      x2="64"
+                      y2="70"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stop-color="#FFFFFF" />
+                      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-blue" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#5AC8FA" />
+                      <stop offset="1" stop-color="#2F7BF5" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-green" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#6EE7A0" />
+                      <stop offset="1" stop-color="#22A861" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-orange" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#FFC15A" />
+                      <stop offset="1" stop-color="#F97316" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-pink" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#FF8FB0" />
+                      <stop offset="1" stop-color="#E11D48" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-purple" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#A78BFA" />
+                      <stop offset="1" stop-color="#6D28D9" />
+                    </linearGradient>
+                    <linearGradient id="launchpad-slate" x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="#6B7280" />
+                      <stop offset="1" stop-color="#374151" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#launchpad-bg)" />
+                  <rect
+                    x="6.75"
+                    y="6.75"
+                    width="114.5"
+                    height="114.5"
+                    rx="29.25"
+                    fill="none"
+                    stroke="url(#launchpad-rim)"
+                    stroke-width="1.5"
+                  />
+                  <rect x="28" y="28" width="20" height="20" rx="6" fill="url(#launchpad-blue)" />
+                  <rect x="54" y="28" width="20" height="20" rx="6" fill="url(#launchpad-green)" />
+                  <rect x="80" y="28" width="20" height="20" rx="6" fill="url(#launchpad-orange)" />
+                  <rect x="28" y="54" width="20" height="20" rx="6" fill="url(#launchpad-pink)" />
+                  <rect x="54" y="54" width="20" height="20" rx="6" fill="url(#launchpad-purple)" />
+                  <rect x="80" y="54" width="20" height="20" rx="6" fill="url(#launchpad-slate)" />
+                  <rect x="28" y="80" width="20" height="20" rx="6" fill="url(#launchpad-orange)" />
+                  <rect x="54" y="80" width="20" height="20" rx="6" fill="url(#launchpad-blue)" />
+                  <rect x="80" y="80" width="20" height="20" rx="6" fill="url(#launchpad-green)" />
+                </svg>
+              </button>
+            </template>
+            启动台
+          </DesktopTooltip>
+        </div>
 
         <span
-          class="dock-separator shrink-0 bg-[rgba(148,163,184,0.3)]"
+          v-if="hasDockEntries"
+          key="launchpad-separator"
+          class="dock-separator bg-[rgba(148,163,184,0.3)]"
           data-dock-slot
           aria-hidden="true"
         />
 
-        <TransitionGroup
-          name="dock-app"
-          tag="div"
-          class="dock-apps dock-section relative flex shrink-0 items-center"
+        <div
+          v-for="app in dockApps"
+          :key="`app:${app.id}`"
+          class="dock-entry relative"
+          data-dock-slot
+          :data-running="isAppOpen(app.id)"
+          :class="{
+            'dock-entry-dragging': draggedAppId === app.id,
+            'dock-entry-drag-over': dragOverAppId === app.id,
+            'dock-entry-drag-over-before': dragOverAppId === app.id && dragOverSide === 'before',
+            'dock-entry-drag-over-after': dragOverAppId === app.id && dragOverSide === 'after',
+          }"
+          draggable="true"
+          @dragstart="handleDragStart($event, app.id)"
+          @dragover="handleDragOver($event, app.id)"
+          @dragleave="dragOverAppId = null"
+          @drop="handleDrop($event, app.id)"
+          @dragend="handleDragEnd"
         >
-          <div
-            v-for="app in dockApps"
-            :key="app.id"
-            class="dock-entry relative"
-            data-dock-slot
-            :data-running="isAppOpen(app.id)"
-            :class="{
-              'dock-entry-dragging': draggedAppId === app.id,
-              'dock-entry-drag-over': dragOverAppId === app.id,
-              'dock-entry-drag-over-before': dragOverAppId === app.id && dragOverSide === 'before',
-              'dock-entry-drag-over-after': dragOverAppId === app.id && dragOverSide === 'after',
-            }"
-            draggable="true"
-            @dragstart="handleDragStart($event, app.id)"
-            @dragover="handleDragOver($event, app.id)"
-            @dragleave="dragOverAppId = null"
-            @drop="handleDrop($event, app.id)"
-            @dragend="handleDragEnd"
-          >
-            <DesktopTooltip :side="tooltipSide">
-              <template #trigger>
-                <button
-                  class="dock-item relative flex items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
-                  type="button"
-                  :aria-label="app.title"
-                  @click="handleOpen($event, app.id)"
-                  @contextmenu="handleContextMenu($event, app.id)"
-                  @keydown="handleTriggerKeydown($event, app.id)"
+          <DesktopTooltip :side="tooltipSide">
+            <template #trigger>
+              <button
+                class="dock-item relative flex items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
+                type="button"
+                :aria-label="app.title"
+                @click="handleOpen($event, app.id)"
+                @contextmenu="handleContextMenu($event, app.id)"
+                @keydown="handleTriggerKeydown($event, app.id)"
+              >
+                <span
+                  class="dock-artwork"
+                  :class="{ 'dock-item-bounce': bouncingAppId === app.id }"
                 >
-                  <span
-                    class="dock-artwork"
-                    :class="{ 'dock-item-bounce': bouncingAppId === app.id }"
-                  >
-                    <AppIcon :name="app.icon" :size="dockIconSize" themed />
-                  </span>
-                </button>
-              </template>
-              {{ app.title }}
-            </DesktopTooltip>
-            <span
-              v-if="isAppOpen(app.id)"
-              class="dock-running-indicator absolute bottom-[-7px] left-1/2 translate-x-[-50%] rounded-full bg-[var(--app-primary-color)]"
-              aria-hidden="true"
-            />
-          </div>
-        </TransitionGroup>
-
-        <template v-if="childWindows.length > 0">
+                  <AppIcon :name="app.icon" themed />
+                </span>
+              </button>
+            </template>
+            {{ app.title }}
+          </DesktopTooltip>
           <span
-            class="dock-separator shrink-0 bg-[rgba(148,163,184,0.3)]"
-            data-dock-slot
+            v-if="isAppOpen(app.id)"
+            class="dock-running-indicator absolute bottom-[-7px] left-1/2 translate-x-[-50%] rounded-full bg-[var(--app-primary-color)]"
             aria-hidden="true"
           />
+        </div>
+        <span
+          v-if="hasChildSeparator"
+          key="child-separator"
+          class="dock-separator bg-[rgba(148,163,184,0.3)]"
+          data-dock-slot
+          aria-hidden="true"
+        />
 
-          <TransitionGroup
-            name="dock-app"
-            tag="div"
-            class="dock-child-windows dock-section relative flex shrink-0 items-center"
-            aria-label="已打开的子窗口"
-          >
-            <div
-              v-for="window in childWindows"
-              :key="window.id"
-              class="dock-entry dock-child-window-entry relative"
-              data-dock-slot
-              :data-dock-window-id="window.id"
-              :data-running="true"
-            >
-              <DesktopTooltip :side="tooltipSide">
-                <template #trigger>
-                  <button
-                    type="button"
-                    class="dock-item dock-child-window-item relative flex items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
-                    :class="{ 'dock-child-window-minimized': window.isMinimized }"
-                    :aria-label="`切换到${window.title}`"
-                    @click="activateWindow(window.id)"
-                  >
-                    <span class="dock-artwork">
-                      <AppIcon :name="window.icon" :size="dockIconSize" themed />
-                    </span>
-                  </button>
-                </template>
-                {{ window.title }}
-              </DesktopTooltip>
-              <span
-                class="dock-running-indicator absolute bottom-[-7px] left-1/2 translate-x-[-50%] rounded-full"
-                :class="
-                  desktopStore.activeWindowId === window.id
-                    ? 'bg-[var(--app-primary-color)]'
-                    : settingsStore.isDark
-                      ? 'bg-[rgba(148,163,184,0.64)]'
-                      : 'bg-[rgba(100,116,139,0.58)]'
-                "
-                aria-hidden="true"
-              />
-            </div>
-          </TransitionGroup>
-        </template>
-      </div>
+        <div
+          v-for="window in childWindows"
+          :key="`window:${window.id}`"
+          class="dock-entry dock-child-window-entry relative"
+          data-dock-slot
+          :data-dock-window-id="window.id"
+          :data-running="true"
+        >
+          <DesktopTooltip :side="tooltipSide">
+            <template #trigger>
+              <button
+                type="button"
+                class="dock-item dock-child-window-item relative flex items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
+                :class="{ 'dock-child-window-minimized': window.isMinimized }"
+                :aria-label="`切换到${window.title}`"
+                @click="activateWindow(window.id)"
+              >
+                <span class="dock-artwork">
+                  <AppIcon :name="window.icon" themed />
+                </span>
+              </button>
+            </template>
+            {{ window.title }}
+          </DesktopTooltip>
+          <span
+            class="dock-running-indicator absolute bottom-[-7px] left-1/2 translate-x-[-50%] rounded-full"
+            :class="
+              desktopStore.activeWindowId === window.id
+                ? 'bg-[var(--app-primary-color)]'
+                : settingsStore.isDark
+                  ? 'bg-[rgba(148,163,184,0.64)]'
+                  : 'bg-[rgba(100,116,139,0.58)]'
+            "
+            aria-hidden="true"
+          />
+        </div>
+      </TransitionGroup>
 
       <Teleport
         :to="context.overlayTarget?.value ?? 'body'"
@@ -671,6 +661,12 @@ function openLaunchpad() {
 </template>
 
 <style scoped>
+@property --webos-dock-scale {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
 .dock-hover-zone[data-position='bottom'] {
   right: 0;
   bottom: 0;
@@ -709,24 +705,34 @@ function openLaunchpad() {
   margin-right: var(--desktop-dock-edge-gap);
 }
 
-.dock-entry {
-  display: flex;
-  flex-shrink: 0;
-  align-items: flex-end;
-}
-
-.dock-entry,
-.dock-separator {
-  /* Keep lateral magnification separate from TransitionGroup's FLIP transform. */
+[data-dock-slot] {
+  --dock-slot-size: var(--dock-item-size);
+  /* Animate the leading space and the slot together, so the centered track and glass resize
+     continuously, including when the first or last child-window separator changes. */
+  --dock-slot-gap: var(--dock-gap);
+  flex: 0 0 var(--dock-slot-size);
+  min-width: 0;
+  min-height: 0;
+  margin-inline-start: var(--dock-slot-gap);
+  /* Keep magnification separate from TransitionGroup's FLIP transform. */
   translate: var(--dock-shift, 0px) 0;
   transition: translate var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.desktop-dock[data-position='left'] .dock-entry,
-.desktop-dock[data-position='left'] .dock-separator,
-.desktop-dock[data-position='right'] .dock-entry,
-.desktop-dock[data-position='right'] .dock-separator {
+[data-dock-slot]:first-child {
+  --dock-slot-gap: 0px;
+}
+
+.dock-track-vertical [data-dock-slot] {
+  margin-inline-start: 0;
+  margin-block-start: var(--dock-slot-gap);
   translate: 0 var(--dock-shift, 0px);
+}
+
+.dock-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .dock-entry[data-running='true'] {
@@ -804,26 +810,44 @@ function openLaunchpad() {
 }
 
 .dock-app-enter-active,
-.dock-app-leave-active,
+.dock-app-leave-active {
+  transition:
+    flex-basis 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-inline-start 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-block-start 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .dock-app-move {
   transition:
-    opacity 220ms ease,
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
     translate var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dock-app-enter-from,
 .dock-app-leave-to {
+  --dock-slot-gap: 0px;
+  flex-basis: 0px;
   opacity: 0;
-  transform: translateY(14px) scale(0.82);
+  transform: var(--dock-entry-offset) scale(0.82);
 }
 
 .dock-app-leave-active {
-  position: absolute;
+  pointer-events: none;
 }
 
 .desktop-dock {
   --dock-motion-duration: 360ms;
+  --dock-entry-offset: translateY(10px);
+  --dock-gap: calc(12px * var(--webos-dock-scale));
+  --dock-item-size: calc(52px * var(--webos-dock-scale));
+  --dock-padding: calc(10px * var(--webos-dock-scale));
+  --dock-running-indicator-offset: calc(7px * var(--webos-dock-scale));
+  --dock-running-indicator-size: max(3px, 5px * var(--webos-dock-scale));
+  --dock-separator-size: calc(34px * var(--webos-dock-scale));
+  --dock-track-edge-padding: calc(20px * var(--webos-dock-scale));
   display: flex;
   width: max-content;
   max-width: calc(100vw - 100px);
@@ -833,7 +857,17 @@ function openLaunchpad() {
   /* No transform and no isolation here: either one turns the dock into the backdrop root of
      ::before, so the blur would sample the dock itself instead of the wallpaper. */
   transform: none;
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    --webos-dock-scale 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desktop-dock[data-position='left'] {
+  --dock-entry-offset: translateX(-10px);
+}
+
+.desktop-dock[data-position='right'] {
+  --dock-entry-offset: translateX(10px);
 }
 
 .desktop-dock[data-magnifying='true'] {
@@ -885,7 +919,6 @@ function openLaunchpad() {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--dock-gap);
   overflow-x: auto;
   /* Let enlarged icons, the launch bounce, and running dots fit inside the scrollport. */
   padding: 40px 40px 10px;
@@ -908,22 +941,14 @@ function openLaunchpad() {
   margin: 0 -40px 0 calc(-1 * var(--dock-padding));
 }
 
-.dock-track-vertical .dock-section {
-  flex-direction: column;
-}
-
-.dock-section {
-  gap: var(--dock-gap);
+.dock-separator {
+  --dock-slot-size: 1px;
+  height: var(--dock-separator-size);
 }
 
 .dock-track-vertical .dock-separator {
   width: var(--dock-separator-size);
-  height: 1px;
-}
-
-.desktop-dock[data-position='bottom'] .dock-separator {
-  width: 1px;
-  height: var(--dock-separator-size);
+  height: auto;
 }
 
 .dock-track::-webkit-scrollbar {
@@ -931,6 +956,7 @@ function openLaunchpad() {
 }
 
 .dock-item {
+  flex-shrink: 0;
   width: var(--dock-item-size);
   height: var(--dock-item-size);
   transform: translateY(var(--dock-lift, 0px)) scale(var(--dock-scale, 1));
@@ -938,19 +964,6 @@ function openLaunchpad() {
   transition:
     transform var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1),
     background-color 160ms ease;
-}
-
-.launchpad-trigger {
-  translate: var(--dock-shift, 0px) 0;
-  transition:
-    translate var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    transform var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 160ms ease;
-}
-
-.desktop-dock[data-position='left'] .launchpad-trigger,
-.desktop-dock[data-position='right'] .launchpad-trigger {
-  translate: 0 var(--dock-shift, 0px);
 }
 
 .desktop-dock[data-position='left'] .dock-item {
@@ -1010,6 +1023,17 @@ function openLaunchpad() {
   transform: translate(-100%, -50%);
 }
 
+.launchpad-icon,
+.dock-artwork {
+  width: var(--dock-item-size);
+  height: var(--dock-item-size);
+}
+
+.dock-artwork > :deep(*) {
+  width: 100%;
+  height: 100%;
+}
+
 .launchpad-icon {
   display: block;
   pointer-events: none;
@@ -1050,30 +1074,12 @@ function openLaunchpad() {
   }
 }
 
-@media (max-width: 768px) {
-  .dock-track,
-  .dock-apps,
-  .dock-child-windows {
-    gap: var(--dock-gap);
-  }
-
-  .dock-entry {
-    display: flex;
-    flex: 0 0 auto;
-    justify-content: center;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .desktop-dock,
   .desktop-dock::before,
   .dock-item,
-  .dock-entry,
-  .dock-separator,
-  .dock-app-enter-active,
-  .dock-app-leave-active,
-  .dock-app-move {
-    transition-duration: 1ms;
+  .dock-track [data-dock-slot] {
+    transition: none;
   }
 
   .dock-item-bounce {
