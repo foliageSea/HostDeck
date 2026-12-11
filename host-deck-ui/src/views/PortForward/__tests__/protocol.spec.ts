@@ -79,7 +79,7 @@ describe('PortForward protocol form', () => {
     view.unmount()
   })
 
-  it('uses custom egress IP when rendering and opening HTTP port forward links', async () => {
+  it('uses custom egress IP when rendering HTTP port forward address as a hyperlink', async () => {
     mocks.settingsStore.customEgressIp = '203.0.113.10'
     mocks.list.mockResolvedValue([
       {
@@ -95,7 +95,6 @@ describe('PortForward protocol form', () => {
         accessPath: '/port-forward/12/',
       },
     ])
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     const view = shallowMount(PortForwardView, {
       global: { stubs: {
         NModal: defineComponent({ template: '<div><slot /><slot name="footer" /></div>' }),
@@ -114,15 +113,12 @@ describe('PortForward protocol form', () => {
       } },
     })
     await flushPromises()
-    expect(view.text()).toContain('http://203.0.113.10')
-    expect(view.text()).toContain('/port-forward/12/')
-    await view.findAll('button').find((button) => button.text().includes('打开'))!.trigger('click')
-    expect(openSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^https?:\/\/203\.0\.113\.10(?::\d+)?\/port-forward\/12\/$/),
-      '_blank',
-      'noopener,noreferrer',
-    )
-    openSpy.mockRestore()
+    const link = view.find('a.rule-address-link')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toMatch(/^https?:\/\/203\.0\.113\.10(?::\d+)?\/port-forward\/12\/$/)
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(view.findAll('button').some((button) => button.text().includes('打开'))).toBe(false)
     view.unmount()
   })
 })

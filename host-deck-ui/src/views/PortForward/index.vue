@@ -393,13 +393,13 @@ function removeRule(rule: PortForwardRule) {
   })
 }
 
+function canOpenHttpForward(rule: PortForwardRule) {
+  return rule.protocol === 'http' && rule.status === 'running' && Boolean(rule.accessPath)
+}
+
 async function copyLocalUrl(rule: PortForwardRule) {
   await navigator.clipboard.writeText(localAddress(rule))
   getUiApi().message.success('访问地址已复制。')
-}
-
-function openHttpForward(rule: PortForwardRule) {
-  window.open(localAddress(rule), '_blank', 'noopener,noreferrer')
 }
 
 onMounted(() => {
@@ -476,11 +476,25 @@ onMounted(() => {
           <dl class="rule-details">
             <div>
               <dt>{{ rule.protocol === 'http' ? 'HTTP 访问地址' : '本地访问地址' }}</dt>
-              <dd class="rule-address">{{ localAddress(rule) }}</dd>
+              <dd class="rule-address" :title="localAddress(rule)">
+                <a
+                  v-if="canOpenHttpForward(rule)"
+                  class="rule-address-link"
+                  :href="localAddress(rule)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span class="rule-address-link__text">{{ localAddress(rule) }}</span>
+                  <ExternalLink :size="13" class="rule-address-link__icon" aria-hidden="true" />
+                </a>
+                <template v-else>{{ localAddress(rule) }}</template>
+              </dd>
             </div>
             <div>
               <dt>远程服务</dt>
-              <dd class="rule-address">{{ rule.remoteHost }}:{{ rule.remotePort }}</dd>
+              <dd class="rule-address" :title="`${rule.remoteHost}:${rule.remotePort}`">
+                {{ rule.remoteHost }}:{{ rule.remotePort }}
+              </dd>
             </div>
             <div>
               <dt>活跃连接</dt>
@@ -500,16 +514,6 @@ onMounted(() => {
             <NButton size="small" tertiary @click="copyLocalUrl(rule)">
               <template #icon><Copy :size="14" /></template>
               复制地址
-            </NButton>
-            <NButton
-              v-if="rule.protocol === 'http'"
-              size="small"
-              tertiary
-              :disabled="rule.status !== 'running'"
-              @click="openHttpForward(rule)"
-            >
-              <template #icon><ExternalLink :size="14" /></template>
-              打开
             </NButton>
             <NButton size="small" tertiary @click="openEditDialog(rule)">
               <template #icon><Pencil :size="14" /></template>
@@ -645,7 +649,19 @@ onMounted(() => {
             <div class="node-icon"><Laptop :size="20" /></div>
             <div class="min-w-0 flex-1">
               <div class="node-label">{{ data.rule.protocol === 'http' ? 'HTTP 访问' : '本地服务' }}</div>
-              <div class="node-address" :title="localAddress(data.rule)">
+              <a
+                v-if="canOpenHttpForward(data.rule)"
+                class="node-address node-address-link nodrag nopan"
+                :href="localAddress(data.rule)"
+                target="_blank"
+                rel="noopener noreferrer"
+                :title="localAddress(data.rule)"
+                @pointerdown.stop
+                @click.stop
+              >
+                {{ localAddress(data.rule) }}
+              </a>
+              <div v-else class="node-address" :title="localAddress(data.rule)">
                 {{ localAddress(data.rule) }}
               </div>
               <div class="node-links">
@@ -656,16 +672,6 @@ onMounted(() => {
                   @click.stop="copyLocalUrl(data.rule)"
                 >
                   <Copy :size="12" />复制地址
-                </button>
-                <button
-                  v-if="data.rule.protocol === 'http'"
-                  class="node-link nodrag nopan"
-                  type="button"
-                  :disabled="data.rule.status !== 'running'"
-                  @pointerdown.stop
-                  @click.stop="openHttpForward(data.rule)"
-                >
-                  <ExternalLink :size="12" />打开
                 </button>
               </div>
             </div>
@@ -848,7 +854,6 @@ onMounted(() => {
 }
 
 .rule-name,
-.rule-address,
 .rule-error {
   overflow-wrap: anywhere;
 }
@@ -858,6 +863,10 @@ onMounted(() => {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
   gap: 10px 20px;
   margin: 12px 0;
+}
+
+.rule-details > div {
+  min-width: 0;
 }
 
 .rule-details dt,
@@ -871,7 +880,48 @@ onMounted(() => {
 }
 
 .rule-address {
+  min-width: 0;
+  overflow: hidden;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-address-link {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: #0284c7;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.rule-address-link__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-address-link:hover {
+  color: #0369a1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.is-dark .rule-address-link {
+  color: #38bdf8;
+}
+
+.is-dark .rule-address-link:hover {
+  color: #7dd3fc;
+}
+
+.rule-address-link__icon {
+  flex: 0 0 auto;
+  opacity: 0.8;
 }
 
 .rule-error {
@@ -1002,6 +1052,26 @@ onMounted(() => {
 
 .is-dark .node-address {
   color: #f1f5f9;
+}
+
+.node-address-link {
+  display: block;
+  color: #0284c7;
+  text-decoration: none;
+}
+
+.node-address-link:hover {
+  color: #0369a1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.is-dark .node-address-link {
+  color: #38bdf8;
+}
+
+.is-dark .node-address-link:hover {
+  color: #7dd3fc;
 }
 
 .node-links {
