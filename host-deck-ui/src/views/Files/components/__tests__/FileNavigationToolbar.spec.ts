@@ -1,5 +1,5 @@
-import { mount, DOMWrapper } from '@vue/test-utils'
-import { NButton, NDropdown, NIcon, NInput, NPopover, NSpace, NTooltip } from 'naive-ui'
+import { mount } from '@vue/test-utils'
+import { NButton, NIcon, NInput, NPopover, NScrollbar, NTooltip } from 'naive-ui'
 import { expect, it, vi } from 'vitest'
 import FileNavigationToolbar from '../FileNavigationToolbar.vue'
 
@@ -7,41 +7,38 @@ vi.mock('@/stores/settings', () => ({
   useSettingsStore: () => ({ isDark: true }),
 }))
 
-it('groups the sort field and direction in one menu and marks both selections', async () => {
+it('renders breadcrumbs, emits navigation events, and toggles sidebar', async () => {
   const wrapper = mount(FileNavigationToolbar, {
-    attachTo: document.body,
     props: {
-      canGoBack: false,
+      breadcrumbs: [
+        { label: '根目录', path: '/' },
+        { label: 'var', path: '/var' },
+        { label: 'log', path: '/var/log' },
+      ],
+      canGoBack: true,
       canGoForward: false,
+      currentPathInput: '/var/log',
+      editingPath: false,
+      favoritePaths: ['/var/log'],
+      isCurrentPathFavorite: true,
+      isCurrentPathPinned: false,
       search: '',
-      sortDirection: 'asc',
-      sortKey: 'name',
-      viewMode: 'grid',
+      sidebarVisible: true,
     },
-    global: { components: { NButton, NDropdown, NIcon, NInput, NPopover, NSpace, NTooltip } },
+    global: { components: { NButton, NIcon, NInput, NPopover, NScrollbar, NTooltip } },
   })
 
-  try {
-    const trigger = wrapper.get('button[aria-label="排序"]')
-    await trigger.trigger('click')
-    const menu = () => new DOMWrapper(document.body).get('[role="menu"][aria-label="排序"]')
-    const options = menu().findAll('[role="menuitemradio"]')
-    expect(options.map((option) => option.text())).toEqual(['名称', '大小', '修改时间', '升序', '降序'])
-    expect(menu().findAll('[aria-checked="true"]').map((option) => option.text())).toEqual(['名称', '升序'])
-    expect(menu().findAll('[aria-checked="true"] svg')).toHaveLength(2)
+  await wrapper.get('button[aria-label="收起侧栏"]').trigger('click')
+  expect(wrapper.emitted('toggleSidebar')).toEqual([[]])
 
-    await options.find((option) => option.text() === '大小')!.trigger('click')
-    expect(wrapper.emitted('update:sortKey')).toEqual([['size']])
-    await wrapper.setProps({ sortKey: 'size' })
+  await wrapper.get('button[aria-label="返回"]').trigger('click')
+  expect(wrapper.emitted('navigateBack')).toEqual([[]])
 
-    await trigger.trigger('click')
-    await menu().findAll('[role="menuitemradio"]').find((option) => option.text() === '降序')!.trigger('click')
-    expect(wrapper.emitted('toggleSortDirection')).toEqual([[]])
-    await wrapper.setProps({ sortDirection: 'desc' })
+  const varButton = wrapper.findAll('button').find((button) => button.text() === 'var')
+  expect(varButton).toBeTruthy()
+  await varButton!.trigger('click')
+  expect(wrapper.emitted('navigate')).toEqual([['/var']])
 
-    await trigger.trigger('click')
-    expect(menu().findAll('[aria-checked="true"]').map((option) => option.text())).toEqual(['大小', '降序'])
-  } finally {
-    wrapper.unmount()
-  }
+  await wrapper.get('button[aria-label="编辑路径"]').trigger('click')
+  expect(wrapper.emitted('startEditing')).toEqual([[]])
 })

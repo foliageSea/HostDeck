@@ -186,50 +186,58 @@ onBeforeUnmount(stopColumnResize)
   <div
     ref="scrollerRef"
     data-testid="file-column-browser"
-    class="file-column-scroller app-radius-surface min-h-0 flex-1 overflow-x-scroll overflow-y-hidden rounded-[8px] border"
+    class="file-column-scroller min-h-0 flex-1 overflow-x-scroll overflow-y-hidden"
     :class="
       settingsStore.isDark
-        ? 'app-scrollbar app-scrollbar-dark border-[rgba(148,163,184,0.2)] bg-[rgba(15,23,42,0.32)]'
-        : 'app-scrollbar app-scrollbar-light border-[rgba(148,163,184,0.3)] bg-[rgba(255,255,255,0.52)]'
+        ? 'app-scrollbar app-scrollbar-dark bg-transparent'
+        : 'app-scrollbar app-scrollbar-light bg-transparent'
     "
     @wheel="handleWheel"
   >
-    <div class="flex h-full min-w-max pb-[2px]">
+    <div class="flex h-full min-w-max">
       <section
         v-for="column in columns"
         :key="column.path"
         class="relative flex h-full flex-none flex-col border-r"
         :class="
           settingsStore.isDark
-            ? 'border-[rgba(148,163,184,0.18)]'
-            : 'border-[rgba(148,163,184,0.28)]'
+            ? 'border-[rgba(255,255,255,0.07)]'
+            : 'border-[rgba(15,23,42,0.07)]'
         "
         :style="{ width: `${getColumnWidth(column.path)}px` }"
         @click.self="emit('clearSelection')"
         @contextmenu="handleBlankContext(column, $event)"
       >
         <header
-          class="flex h-[38px] flex-none items-center gap-[7px] border-b px-[11px] text-[12px] font-600"
+          class="flex h-[32px] flex-none items-center gap-[6px] border-b px-[10px] text-[11.5px] font-600"
           :class="
             settingsStore.isDark
-              ? 'border-[rgba(148,163,184,0.16)] text-slate-300'
-              : 'border-[rgba(148,163,184,0.24)] text-slate-600'
+              ? 'border-[rgba(255,255,255,0.07)] bg-[rgba(255,255,255,0.02)] text-[rgba(203,213,225,0.88)]'
+              : 'border-[rgba(15,23,42,0.07)] bg-[#f8fafc]/80 text-[#475569]'
           "
         >
-          <FolderOpen :size="15" />
+          <FolderOpen :size="14" class="shrink-0 opacity-75" />
           <span class="min-w-0 flex-1 truncate-line">{{
             column.path === '/' ? '根目录' : column.path.split('/').at(-1)
           }}</span>
-          <span class="font-400 opacity-65">{{ displayFiles(column).length }}</span>
+          <span
+            class="rounded-full px-[6px] py-[1px] text-[10.5px] font-500 tabular-nums"
+            :class="
+              settingsStore.isDark
+                ? 'bg-[rgba(255,255,255,0.06)] text-[rgba(148,163,184,0.9)]'
+                : 'bg-[rgba(15,23,42,0.06)] text-[#64748b]'
+            "
+            >{{ displayFiles(column).length }}</span
+          >
         </header>
 
         <div
-          class="file-column-list app-scrollbar min-h-0 flex-1 overflow-y-auto p-[5px]"
+          class="file-column-list app-scrollbar min-h-0 flex-1 overflow-y-auto p-[6px]"
           :class="settingsStore.isDark ? 'app-scrollbar-dark' : 'app-scrollbar-light'"
           @click.self="emit('clearSelection')"
         >
           <div v-if="column.loading" class="flex h-full items-center justify-center">
-            <LoaderCircle class="animate-spin opacity-60" :size="21" />
+            <LoaderCircle class="animate-spin opacity-60" :size="20" />
           </div>
           <button
             v-else-if="column.error"
@@ -237,7 +245,7 @@ onBeforeUnmount(stopColumnResize)
             class="flex h-full w-full flex-col items-center justify-center gap-[8px] text-[12px] opacity-70"
             @click="refresh"
           >
-            <RefreshCw :size="20" />加载失败，点击重试
+            <RefreshCw :size="18" />加载失败，点击重试
           </button>
           <div
             v-else-if="displayFiles(column).length === 0"
@@ -253,22 +261,34 @@ onBeforeUnmount(stopColumnResize)
             :aria-selected="isSelected(column, file)"
             :data-file-name="file.filename"
             type="button"
-            class="mb-[2px] grid h-[36px] w-full grid-cols-[44px_minmax(0,1fr)_18px] items-center gap-[5px] border-0 rounded-[5px] px-[2px] text-left text-[13px] outline-none transition-colors"
-            :class="
+            class="relative mb-[2px] grid h-[34px] w-full cursor-pointer grid-cols-[38px_minmax(0,1fr)_16px] items-center gap-[4px] rounded-[6px] border px-[4px] text-left text-[12.5px] outline-none transition-[background-color,border-color,color] duration-[120ms]"
+            :class="[
               isSelected(column, file) && !file.isDirectory
-                ? 'file-column-item-selected file-column-item-file-selected bg-[var(--app-primary-color)] text-white shadow-[0_1px_3px_rgba(0,0,0,0.18)]'
+                ? [
+                    'file-column-item-selected file-column-item-file-selected font-500',
+                    settingsStore.isDark ? 'files-col-selected-dark' : 'files-col-selected-light',
+                  ]
                 : (isSelected(column, file) && file.isDirectory) || isActiveDirectory(column, file)
-                  ? 'file-column-item-selected file-column-item-directory-selected bg-[var(--app-primary-soft)] text-[var(--app-primary-color)] shadow-[inset_0_0_0_1px_var(--app-primary-border-strong)]'
+                  ? [
+                      'file-column-item-selected file-column-item-directory-selected font-500',
+                      settingsStore.isDark ? 'files-col-selected-dark' : 'files-col-selected-light',
+                    ]
                   : isExpanded(column, file)
-                    ? 'bg-[var(--app-primary-soft)] text-[var(--app-primary-color)]'
+                    ? settingsStore.isDark
+                      ? 'border-transparent bg-[rgba(255,255,255,0.06)] text-[#f1f5f9]'
+                      : 'border-transparent bg-[rgba(15,23,42,0.055)] text-[#0f172a]'
                     : settingsStore.isDark
-                      ? 'bg-transparent hover:bg-[rgba(51,65,85,0.78)]'
-                      : 'bg-transparent hover:bg-[rgba(226,232,240,0.8)]'
-            "
+                      ? 'border-transparent bg-transparent text-[#e2e8f0] hover:bg-[rgba(255,255,255,0.055)]'
+                      : 'border-transparent bg-transparent text-[#1e293b] hover:bg-[rgba(15,23,42,0.04)]',
+            ]"
             @click="handleClick(column, file, $event)"
             @contextmenu.prevent="emit('contextFile', column.path, column.files, file, $event)"
             @dblclick="emit('openFile', column.path, column.files, file)"
           >
+            <span
+              v-if="isSelected(column, file) || isActiveDirectory(column, file)"
+              class="pointer-events-none absolute left-[2px] top-1/2 h-[15px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--app-primary-color)]"
+            />
             <FileMediaPreview
               :connection-id="connectionId"
               :current-path="column.path"
@@ -276,21 +296,46 @@ onBeforeUnmount(stopColumnResize)
               variant="list"
             />
             <span class="truncate-line">{{ file.filename }}</span>
-            <ChevronRight v-if="file.isDirectory" :size="15" />
+            <ChevronRight
+              v-if="file.isDirectory"
+              :size="14"
+              class="shrink-0"
+              :class="
+                isActiveDirectory(column, file) || isExpanded(column, file)
+                  ? 'text-[var(--app-primary-color)] opacity-90'
+                  : 'opacity-45'
+              "
+            />
           </button>
         </div>
         <div
-          class="absolute inset-y-0 right-[-4px] z-10 w-[8px] touch-none cursor-col-resize"
+          class="group absolute inset-y-0 right-[-4px] z-10 w-[8px] touch-none cursor-col-resize"
           aria-label="调整分栏宽度"
           role="separator"
           @pointerdown="startColumnResize(column.path, $event)"
-        />
+        >
+          <div
+            class="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 rounded-full opacity-0 transition-opacity group-hover:opacity-100"
+            :class="settingsStore.isDark ? 'bg-[rgba(96,165,250,0.65)]' : 'bg-[var(--app-primary-color)]/60'"
+          />
+        </div>
       </section>
     </div>
   </div>
 </template>
 
 <style scoped>
+.files-col-selected-light {
+  border-color: color-mix(in srgb, var(--app-primary-color) 26%, transparent);
+  background-color: color-mix(in srgb, var(--app-primary-color) 9%, #ffffff);
+  color: #111827;
+}
+
+.files-col-selected-dark {
+  border-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.095);
+  color: #ffffff;
+}
 .file-column-scroller::-webkit-scrollbar {
   height: 8px;
 }

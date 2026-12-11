@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { ChevronLeft, ChevronRight, Close } from '@vicons/carbon'
+import {
+  ChevronDown,
+  ChevronRight,
+  Close,
+  Folder,
+  Home,
+  Pin,
+} from '@vicons/carbon'
 import { useSettingsStore } from '@/stores/settings'
 import { basename } from '@/utils/path'
 import FileDirectoryTree from './FileDirectoryTree.vue'
@@ -10,6 +17,7 @@ const props = defineProps<{
   connectionId?: string | null
   currentPath: string
   favoritePaths: string[]
+  homePath?: string
   visible: boolean
   width: number
 }>()
@@ -21,20 +29,30 @@ const emit = defineEmits<{
   'update:width': [width: number]
 }>()
 
-const MIN_WIDTH = 220
+const MIN_WIDTH = 200
 const MAX_WIDTH = 480
 const settingsStore = useSettingsStore()
-const activeView = ref<'tree' | 'favorites'>('tree')
+const favoritesExpanded = ref(true)
+const treeExpanded = ref(true)
 const isResizing = ref(false)
 let resizeStartClientX = 0
 let resizeStartWidth = 0
 let previousBodyCursor = ''
 let previousBodyUserSelect = ''
 
-const handleTooltip = computed(() => (props.visible ? '收起目录侧栏' : '展开目录侧栏'))
 const normalizedWidth = computed(() => {
-  const width = Number.isFinite(props.width) ? props.width : 252
+  const width = Number.isFinite(props.width) ? props.width : 236
   return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width))
+})
+
+const quickEntries = computed(() => {
+  const items: Array<{ key: string; label: string; path: string; isHome?: boolean }> = []
+  const normalizedHome = props.homePath?.trim()
+  if (normalizedHome && normalizedHome !== '/') {
+    items.push({ key: 'home', label: '主目录', path: normalizedHome, isHome: true })
+  }
+  items.push({ key: 'root', label: '根目录', path: '/' })
+  return items
 })
 
 function formatFavoritePath(path: string) {
@@ -87,118 +105,182 @@ onBeforeUnmount(stopResize)
 
 <template>
   <div
-    class="favorite-sidebar-shell relative hidden min-h-0 shrink-0 border-r md:flex"
+    class="files-sidebar-shell relative hidden min-h-0 shrink-0 md:flex"
     :class="[
-      settingsStore.isDark ? 'border-[rgba(148,163,184,0.14)]' : 'border-[rgba(148,163,184,0.22)]',
-      isResizing ? '' : 'transition-[width] duration-[220ms] ease-in-out',
+      visible ? 'border-r' : '',
+      settingsStore.isDark
+        ? 'border-[rgba(255,255,255,0.08)] bg-[rgba(18,22,30,0.58)]'
+        : 'border-[rgba(15,23,42,0.08)] bg-[#f4f6f9]/82',
+      isResizing ? '' : 'transition-[width] duration-[200ms] ease-out',
     ]"
-    :style="{ width: visible ? `${normalizedWidth}px` : '30px' }"
+    :style="{ width: visible ? `${normalizedWidth}px` : '0px' }"
   >
     <aside
-      class="absolute inset-y-0 left-0 flex min-w-0 flex-col overflow-hidden transition-[opacity,transform] duration-[220ms] ease-in-out"
+      class="absolute inset-y-0 left-0 flex min-w-0 flex-col overflow-hidden transition-[opacity,transform] duration-[200ms] ease-out"
       :class="
-        visible ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[18px] opacity-0'
+        visible ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[14px] opacity-0'
       "
-      :style="{ width: `${normalizedWidth - 1}px` }"
+      :style="{ width: `${normalizedWidth}px` }"
     >
-      <div class="px-[10px] pb-[10px] pt-[12px]">
-        <div
-          class="grid grid-cols-2 gap-[4px] rounded-[12px] p-[3px]"
-          :class="settingsStore.isDark ? 'bg-[rgba(15,23,42,0.7)]' : 'bg-[rgba(226,232,240,0.72)]'"
+      <!-- 顶部快捷入口 -->
+      <div class="flex shrink-0 flex-col gap-[2px] px-[8px] pb-[6px] pt-[10px]">
+        <button
+          v-for="entry in quickEntries"
+          :key="entry.key"
+          type="button"
+          class="sidebar-nav-item btn-reset relative flex h-[32px] w-full items-center gap-[9px] rounded-[7px] px-[10px] text-left text-[12.5px] transition-colors"
+          :class="[
+            currentPath === entry.path
+              ? settingsStore.isDark
+                ? 'bg-[rgba(255,255,255,0.09)] font-600 text-white'
+                : 'bg-[rgba(15,23,42,0.065)] font-600 text-[#111827]'
+              : settingsStore.isDark
+                ? 'text-[rgba(226,232,240,0.88)] hover:bg-[rgba(255,255,255,0.055)]'
+                : 'text-[#334155] hover:bg-[rgba(15,23,42,0.04)]',
+          ]"
+          :title="entry.path"
+          @click="emit('navigate', entry.path)"
         >
-          <button
-            v-for="view in [
-              { key: 'tree', label: '目录' },
-              { key: 'favorites', label: `收藏 ${favoritePaths.length}` },
-            ] as const"
-            :key="view.key"
-            type="button"
-            class="btn-reset rounded-[9px] px-[8px] py-[6px] text-[12px] font-600 transition-colors"
-            :class="[
-              activeView === view.key
-                ? settingsStore.isDark
-                  ? 'bg-[rgba(51,65,85,0.92)] text-[rgba(239,246,255,0.98)]'
-                  : 'bg-white text-[#1d4ed8] shadow-sm'
-                : settingsStore.isDark
-                  ? 'text-[rgba(148,163,184,0.92)]'
-                  : 'text-[rgba(100,116,139,0.94)]',
-            ]"
-            @click="activeView = view.key"
+          <span
+            v-if="currentPath === entry.path"
+            class="absolute left-[2px] top-1/2 h-[14px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--app-primary-color)]"
+          />
+          <NIcon
+            :size="15"
+            class="shrink-0"
+            :class="entry.isHome ? 'text-amber-400' : 'text-sky-400'"
           >
-            {{ view.label }}
-          </button>
+            <Home v-if="entry.isHome" />
+            <Folder v-else />
+          </NIcon>
+          <span class="truncate-line min-w-0 flex-1">{{ entry.label }}</span>
+        </button>
+      </div>
+
+      <!-- 收藏分组 (Pinned) -->
+      <div class="shrink-0 px-[8px] py-[4px]">
+        <button
+          type="button"
+          class="btn-reset flex h-[28px] w-full items-center gap-[6px] rounded-[6px] px-[6px] text-left text-[11.5px] font-600 transition-colors"
+          :class="
+            settingsStore.isDark
+              ? 'text-[rgba(148,163,184,0.92)] hover:bg-[rgba(255,255,255,0.045)] hover:text-[rgba(226,232,240,0.95)]'
+              : 'text-[rgba(100,116,139,0.94)] hover:bg-[rgba(15,23,42,0.045)] hover:text-[#0f172a]'
+          "
+          @click="favoritesExpanded = !favoritesExpanded"
+        >
+          <NIcon :size="12" class="shrink-0 opacity-75">
+            <ChevronDown v-if="favoritesExpanded" />
+            <ChevronRight v-else />
+          </NIcon>
+          <NIcon :size="13" class="shrink-0 text-amber-400">
+            <Pin />
+          </NIcon>
+          <span class="flex-1 truncate-line">收藏</span>
+          <span
+            v-if="favoritePaths.length > 0"
+            class="text-[11px] font-500 opacity-65"
+          >
+            {{ favoritePaths.length }}
+          </span>
+        </button>
+
+        <div v-if="favoritesExpanded" class="mt-[2px] flex flex-col gap-[1px]">
+          <div
+            v-if="favoritePaths.length === 0"
+            class="px-[24px] py-[6px] text-[11.5px] opacity-50"
+          >
+            暂无收藏目录
+          </div>
+          <div
+            v-for="path in favoritePaths"
+            :key="path"
+            class="group relative flex h-[30px] items-center gap-[6px] rounded-[7px] pl-[18px] pr-[6px] transition-colors"
+            :class="[
+              currentPath === path
+                ? settingsStore.isDark
+                  ? 'bg-[rgba(255,255,255,0.09)] font-600 text-white'
+                  : 'bg-[rgba(15,23,42,0.065)] font-600 text-[#111827]'
+                : settingsStore.isDark
+                  ? 'text-[rgba(226,232,240,0.88)] hover:bg-[rgba(255,255,255,0.055)]'
+                  : 'text-[#334155] hover:bg-[rgba(15,23,42,0.04)]',
+            ]"
+          >
+            <span
+              v-if="currentPath === path"
+              class="absolute left-[2px] top-1/2 h-[14px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--app-primary-color)]"
+            />
+            <button
+              type="button"
+              class="btn-reset flex min-w-0 flex-1 items-center gap-[8px] text-left text-[12.5px]"
+              :title="path"
+              @click="emit('navigate', path)"
+            >
+              <img
+                :src="directoryTreeIconUrl"
+                alt=""
+                aria-hidden="true"
+                draggable="false"
+                width="15"
+                height="15"
+                class="shrink-0"
+              />
+              <span class="truncate-line min-w-0 flex-1">{{ formatFavoritePath(path) }}</span>
+            </button>
+            <NButton
+              quaternary
+              size="tiny"
+              class="!h-[20px] !w-[20px] !px-0 opacity-0 transition-opacity group-hover:opacity-80 hover:!opacity-100"
+              aria-label="移除收藏"
+              @click.stop="emit('remove', path)"
+            >
+              <template #icon>
+                <NIcon :size="12"><Close /></NIcon>
+              </template>
+            </NButton>
+          </div>
         </div>
       </div>
 
-      <div class="min-h-0 flex-1 px-[10px] pb-[12px]">
-        <FileDirectoryTree
-          v-if="activeView === 'tree'"
-          :connection-id="connectionId"
-          :current-path="currentPath"
-          @navigate="emit('navigate', $event)"
-        />
-        <NEmpty
-          v-else-if="favoritePaths.length === 0"
-          size="small"
-          description="暂无收藏"
-          class="flex h-full items-center justify-center"
-        />
-        <NScrollbar
-          v-else
-          class="h-full app-scrollbar app-scrollbar-compact"
-          :class="settingsStore.isDark ? 'app-scrollbar-dark' : 'app-scrollbar-light'"
+      <!-- 分隔线 -->
+      <div
+        class="mx-[12px] my-[4px] h-[1px] shrink-0"
+        :class="settingsStore.isDark ? 'bg-[rgba(255,255,255,0.07)]' : 'bg-[rgba(15,23,42,0.07)]'"
+      />
+
+      <!-- 目录树分组 (Filesystem) -->
+      <div class="flex min-h-0 flex-1 flex-col px-[8px] pb-[8px] pt-[2px]">
+        <button
+          type="button"
+          class="btn-reset flex h-[28px] shrink-0 items-center gap-[6px] rounded-[6px] px-[6px] text-left text-[11.5px] font-600 transition-colors"
+          :class="
+            settingsStore.isDark
+              ? 'text-[rgba(148,163,184,0.92)] hover:bg-[rgba(255,255,255,0.045)] hover:text-[rgba(226,232,240,0.95)]'
+              : 'text-[rgba(100,116,139,0.94)] hover:bg-[rgba(15,23,42,0.045)] hover:text-[#0f172a]'
+          "
+          @click="treeExpanded = !treeExpanded"
         >
-          <div class="flex flex-col gap-[8px]">
-            <div
-              v-for="path in favoritePaths"
-              :key="path"
-              class="app-radius-item group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-[8px] rounded-[12px] border px-[10px] py-[9px] text-left transition-[background,border-color,color] duration-[180ms] ease-in-out"
-              :class="[
-                settingsStore.isDark
-                  ? 'border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.62)] text-[rgba(226,232,240,0.96)] hover:border-[rgba(96,165,250,0.42)] hover:bg-[rgba(30,41,59,0.86)]'
-                  : 'border-[rgba(148,163,184,0.24)] bg-[rgba(255,255,255,0.88)] text-[rgba(51,65,85,0.96)] hover:border-[rgba(37,99,235,0.36)] hover:bg-[rgba(239,246,255,0.92)]',
-                currentPath === path
-                  ? settingsStore.isDark
-                    ? 'border-[rgba(96,165,250,0.7)] bg-[rgba(37,99,235,0.18)] text-white'
-                    : 'border-[rgba(59,130,246,0.34)] bg-[rgba(219,234,254,0.68)] text-[#1d4ed8]'
-                  : '',
-              ]"
-            >
-              <button
-                type="button"
-                class="btn-reset flex min-w-0 items-center gap-[7px] text-left"
-                :title="path"
-                @click="emit('navigate', path)"
-              >
-                <img
-                  :src="directoryTreeIconUrl"
-                  alt=""
-                  aria-hidden="true"
-                  draggable="false"
-                  width="16"
-                  height="16"
-                  class="shrink-0"
-                />
-                <span class="truncate-line min-w-0">{{ formatFavoritePath(path) }}</span>
-              </button>
-              <NButton
-                quaternary
-                size="tiny"
-                class="opacity-70 transition-opacity group-hover:opacity-100"
-                @click.stop="emit('remove', path)"
-              >
-                <template #icon>
-                  <NIcon>
-                    <Close />
-                  </NIcon>
-                </template>
-              </NButton>
-            </div>
-          </div>
-        </NScrollbar>
+          <NIcon :size="12" class="shrink-0 opacity-75">
+            <ChevronDown v-if="treeExpanded" />
+            <ChevronRight v-else />
+          </NIcon>
+          <NIcon :size="13" class="shrink-0 text-sky-400">
+            <Folder />
+          </NIcon>
+          <span class="flex-1 truncate-line">目录树</span>
+        </button>
+
+        <div v-if="treeExpanded" class="mt-[2px] min-h-0 flex-1">
+          <FileDirectoryTree
+            :connection-id="connectionId"
+            :current-path="currentPath"
+            @navigate="emit('navigate', $event)"
+          />
+        </div>
       </div>
     </aside>
 
+    <!-- 拖拽调整宽度分隔条 -->
     <div
       v-if="visible"
       role="separator"
@@ -207,7 +289,7 @@ onBeforeUnmount(stopResize)
       :aria-valuemin="MIN_WIDTH"
       :aria-valuemax="MAX_WIDTH"
       :aria-valuenow="normalizedWidth"
-      class="group absolute inset-y-0 right-[-5px] z-3 w-[10px] cursor-col-resize touch-none"
+      class="group absolute inset-y-0 right-[-4px] z-3 w-[8px] cursor-col-resize touch-none"
       @pointerdown="startResize"
     >
       <div
@@ -217,27 +299,6 @@ onBeforeUnmount(stopResize)
           isResizing ? 'opacity-100' : 'group-hover:opacity-100',
         ]"
       />
-    </div>
-
-    <div class="pointer-events-none absolute right-0 top-1/2 z-4 -translate-y-1/2">
-      <NTooltip placement="right">
-        <template #trigger>
-          <div
-            class="favorite-sidebar-handle pointer-events-auto inline-flex h-[24px] w-[24px] translate-x-1/2 items-center justify-center rounded-full p-0 text-inherit transition-[transform,background-color,box-shadow,color] duration-[180ms] ease-in-out hover:scale-105"
-            :class="
-              settingsStore.isDark
-                ? 'bg-[rgba(15,23,42,0.96)] text-[rgba(148,163,184,0.96)] shadow-[0_2px_4px_rgba(2,6,23,0.22)] hover:bg-[rgba(30,41,59,0.98)] hover:text-[rgba(191,219,254,0.96)]'
-                : 'bg-[rgba(255,255,255,0.98)] text-[rgba(100,116,139,0.96)] shadow-[0_2px_4px_rgba(15,23,42,0.12)] hover:bg-[rgba(255,255,255,1)] hover:text-[rgba(37,99,235,0.96)]'
-            "
-            @click="emit('toggleVisibility')"
-          >
-            <NIcon size="16">
-              <component :is="visible ? ChevronLeft : ChevronRight" />
-            </NIcon>
-          </div>
-        </template>
-        {{ handleTooltip }}
-      </NTooltip>
     </div>
   </div>
 </template>

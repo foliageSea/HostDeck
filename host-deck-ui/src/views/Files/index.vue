@@ -50,10 +50,10 @@ import FileExtractDialog from './components/FileExtractDialog.vue'
 import FileFavoriteSidebar from './components/FileFavoriteSidebar.vue'
 import FileNameDialog from './components/FileNameDialog.vue'
 import FileNavigationToolbar from './components/FileNavigationToolbar.vue'
-import FilePathToolbar from './components/FilePathToolbar.vue'
 import FilePermissionDialog from './components/FilePermissionDialog.vue'
 import FilePreviewDialog from './components/FilePreviewDialog.vue'
 import FilePropertiesDialog from './components/FilePropertiesDialog.vue'
+import FileStatusBar from './components/FileStatusBar.vue'
 import { useFileClipboardOperations } from './composables/useFileClipboardOperations'
 import { useFileDownloads } from './composables/useFileDownloads'
 import { useFileUploads } from './composables/useFileUploads'
@@ -136,8 +136,9 @@ const contextMenu = ref<{
   x: number
   y: number
 } | null>(null)
-const isFavoriteSidebarVisible = useLocalStorage(FAVORITE_SIDEBAR_VISIBLE_STORAGE_KEY, false)
-const favoriteSidebarWidth = useLocalStorage(FAVORITE_SIDEBAR_WIDTH_STORAGE_KEY, 252)
+const isFavoriteSidebarVisible = useLocalStorage(FAVORITE_SIDEBAR_VISIBLE_STORAGE_KEY, true)
+const favoriteSidebarWidth = useLocalStorage(FAVORITE_SIDEBAR_WIDTH_STORAGE_KEY, 236)
+const homePath = ref('')
 const columnBrowserRef = ref<InstanceType<typeof FileColumnBrowser> | null>(null)
 
 function renderMenuIcon(icon: Component) {
@@ -176,6 +177,15 @@ const selectedFiles = computed(() =>
   fileStore.selectionFiles.filter((file) => fileStore.selectedNames.includes(file.filename)),
 )
 const selectedParentPath = computed(() => fileStore.selectionPath)
+const selectedSizeText = computed(() => {
+  const regularFiles = selectedFiles.value.filter((file) => !file.isDirectory)
+  if (regularFiles.length === 0) {
+    return ''
+  }
+
+  const totalBytes = regularFiles.reduce((sum, file) => sum + (file.size || 0), 0)
+  return formatFileSize(totalBytes)
+})
 const { restoreRemoteTasks, startRemoteTask } = useRemoteFileTasks({
   getConnectionId: () => fileStore.connectionId,
   getCurrentPath: () => fileStore.currentPath,
@@ -841,6 +851,14 @@ function updateSortKey(value: string) {
   fileStore.setSortKey(value as FileSortKey)
 }
 
+function handleSortColumn(key: FileSortKey) {
+  if (fileStore.sortKey === key) {
+    fileStore.toggleSortDirection()
+  } else {
+    fileStore.setSortKey(key)
+  }
+}
+
 function clearSearch() {
   fileStore.search = ''
 }
@@ -1303,6 +1321,9 @@ onMounted(async () => {
     explicitPath,
     fetchHomeDirectory: filesApi.home,
   })
+  if (!explicitPath && initialPath && initialPath !== '/') {
+    homePath.value = initialPath
+  }
   try {
     await fileStore.fetchFiles(initialPath)
   } catch (error) {
@@ -1344,85 +1365,87 @@ onMounted(async () => {
     />
 
     <FileNavigationToolbar
+      v-model:current-path-input="pathToolbarInput"
       v-model:search="fileStore.search"
-      v-model:view-mode="fileStore.viewMode"
-      class="p-[16px]"
+      :breadcrumbs="breadcrumbs"
       :can-go-back="fileStore.backHistory.length > 0"
       :can-go-forward="fileStore.forwardHistory.length > 0"
-      :sort-direction="fileStore.sortDirection"
-      :sort-key="fileStore.sortKey"
+      :editing-path="editingPath"
+      :favorite-paths="fileStore.favoritePaths"
+      :is-current-path-favorite="isCurrentPathFavorite"
+      :is-current-path-pinned="isCurrentPathPinned"
+      :sidebar-visible="isFavoriteSidebarVisible"
+      @navigate="navigateToPath"
       @navigate-back="navigateBack"
       @navigate-forward="navigateForward"
       @navigate-up="navigateUp"
+      @open-terminal="openTerminalHere"
       @refresh="refreshVisibleFiles"
-      @toggle-sort-direction="fileStore.toggleSortDirection()"
-      @update:sort-key="updateSortKey"
+      @remove-favorite="removeFavoritePath"
+      @start-editing="startPathEditing"
+      @stop-editing="stopPathEditing"
+      @submit-path="submitToolbarPath"
+      @toggle-favorite="toggleCurrentFavorite"
+      @toggle-pin="toggleCurrentDesktopPin"
+      @toggle-sidebar="toggleFavoriteSidebar"
     />
 
-    <div
-      class="flex min-h-0 flex-1 border-t"
-      :class="
-        settingsStore.isDark ? 'border-[rgba(148,163,184,0.14)]' : 'border-[rgba(148,163,184,0.22)]'
-      "
-    >
+    <div class="flex min-h-0 flex-1">
       <FileFavoriteSidebar
         v-model:width="favoriteSidebarWidth"
         :connection-id="fileStore.connectionId"
         :current-path="fileStore.currentPath"
         :favorite-paths="fileStore.favoritePaths"
+        :home-path="homePath"
         :visible="isFavoriteSidebarVisible"
         @navigate="navigateToPath"
         @remove="removeFavoritePath"
         @toggle-visibility="toggleFavoriteSidebar"
       />
 
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] p-[16px]">
-        <FilePathToolbar
-          v-model:current-path-input="pathToolbarInput"
-          :breadcrumbs="breadcrumbs"
-          :editing-path="editingPath"
-          :favorite-paths="fileStore.favoritePaths"
-          :is-current-path-favorite="isCurrentPathFavorite"
-          :is-current-path-pinned="isCurrentPathPinned"
-          @navigate="navigateToPath"
-          @open-terminal="openTerminalHere"
-          @remove-favorite="removeFavoritePath"
-          @start-editing="startPathEditing"
-          @stop-editing="stopPathEditing"
-          @submit-path="submitToolbarPath"
-          @toggle-favorite="toggleCurrentFavorite"
-          @toggle-pin="toggleCurrentDesktopPin"
-        />
-
+      <div
+        class="flex min-h-0 min-w-0 flex-1 flex-col"
+        :class="settingsStore.isDark ? 'bg-[rgba(28,33,44,0.62)]' : 'bg-white/92'"
+      >
         <FileActionToolbar
+          v-model:view-mode="fileStore.viewMode"
           :can-compress="canCompressSelectedItem"
           :can-extract="canExtractSelectedArchive"
+          :can-paste="canPasteToCurrentPath"
+          :clipboard-paste-label="clipboardPasteLabel"
           :is-uploading="isUploading"
           :selected-count="selectedFiles.length"
+          :sort-direction="fileStore.sortDirection"
+          :sort-key="fileStore.sortKey"
           @compress="openCompressDialog"
+          @copy="saveClipboard('copy')"
           @create="handleCreateSelect"
+          @cut="saveClipboard('move')"
           @delete="showDeleteDialog = true"
           @download="downloadSelectedFiles"
           @extract="openExtractDialog"
+          @paste="pasteClipboardItems"
           @permission="openPermissionDialog()"
           @rename="openRenameDialog"
+          @toggle-sort-direction="fileStore.toggleSortDirection()"
+          @update:sort-key="updateSortKey"
           @upload="handleUploadSelect"
         />
 
         <div
           v-if="hasSearch"
-          class="app-radius-surface flex flex-wrap items-center justify-between gap-[10px] rounded-[16px] border px-[14px] py-[10px] shadow-[0_12px_28px_rgba(37,99,235,0.12)]"
+          class="mx-[10px] mt-[8px] flex flex-wrap items-center justify-between gap-[8px] rounded-[8px] border px-[12px] py-[6px]"
           :class="
             settingsStore.isDark
-              ? 'border-[rgba(96,165,250,0.42)] bg-[rgba(30,64,175,0.24)] text-[rgba(219,234,254,0.98)]'
-              : 'border-[rgba(37,99,235,0.3)] bg-[rgba(219,234,254,0.86)] text-[rgba(30,64,175,0.98)]'
+              ? 'border-[rgba(96,165,250,0.35)] bg-[rgba(30,64,175,0.2)] text-[rgba(219,234,254,0.96)]'
+              : 'border-[rgba(37,99,235,0.25)] bg-[rgba(219,234,254,0.75)] text-[rgba(30,64,175,0.96)]'
           "
         >
-          <div class="flex min-w-0 items-center gap-[10px] text-[13px] font-600">
-            <span class="h-[8px] w-[8px] flex-none rounded-full bg-[var(--app-primary-color)]" />
+          <div class="flex min-w-0 items-center gap-[8px] text-[12px] font-500">
+            <span class="h-[6px] w-[6px] flex-none rounded-full bg-[var(--app-primary-color)]" />
             <span class="truncate-line">{{ searchResultHint }}</span>
           </div>
-          <NButton quaternary size="small" @click="clearSearch"> 清除搜索 </NButton>
+          <NButton quaternary size="tiny" @click="clearSearch">清除搜索</NButton>
         </div>
 
         <div class="relative min-h-0 flex flex-1">
@@ -1446,12 +1469,15 @@ onMounted(async () => {
 
           <FileBrowserContent
             v-else
+            show-header
             :connection-id="fileStore.connectionId"
             :current-path="fileStore.currentPath"
             :files="fileStore.displayFiles"
             :empty-description="hasSearch ? '没有找到匹配的文件或目录' : undefined"
             :loading="fileStore.loading"
             :selected-names="fileStore.selectedNames"
+            :sort-direction="fileStore.sortDirection"
+            :sort-key="fileStore.sortKey"
             :view-mode="fileStore.viewMode"
             :format-file-size="formatFileSize"
             :format-modify-time="formatModifyTime"
@@ -1460,11 +1486,12 @@ onMounted(async () => {
             @context-file="openFileContextMenu"
             @open-file="openFile"
             @select-names="handleSelectNames"
+            @sort-column="handleSortColumn"
           />
 
           <div
             v-if="isDraggingUpload"
-            class="app-radius-surface pointer-events-none absolute inset-[4px] z-20 flex items-center justify-center rounded-[18px] border-2 border-dashed border-[var(--app-primary-border-strong)] bg-[var(--app-primary-soft)] p-[24px] backdrop-blur-[6px]"
+            class="app-radius-surface pointer-events-none absolute inset-[8px] z-20 flex items-center justify-center rounded-[12px] border-2 border-dashed border-[var(--app-primary-border-strong)] bg-[var(--app-primary-soft)] p-[24px] backdrop-blur-[6px]"
           >
             <div
               class="flex max-w-[420px] flex-col items-center gap-[10px] text-center text-[var(--app-primary-color)]"
@@ -1485,6 +1512,13 @@ onMounted(async () => {
             </div>
           </div>
         </div>
+
+        <FileStatusBar
+          v-model:view-mode="fileStore.viewMode"
+          :selected-count="selectedFiles.length"
+          :selected-size-text="selectedSizeText"
+          :total-count="fileStore.displayFiles.length"
+        />
       </div>
     </div>
 

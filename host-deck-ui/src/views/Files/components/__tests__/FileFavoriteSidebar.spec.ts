@@ -19,6 +19,7 @@ function createWrapper() {
       connectionId: 'conn-1',
       currentPath: '/var',
       favoritePaths: ['/var/log'],
+      homePath: '/home/alex',
       visible: true,
       width: 252,
     },
@@ -29,9 +30,7 @@ function createWrapper() {
           emits: ['click'],
           template: '<button @click="$emit(\'click\', $event)"><slot /></button>',
         }),
-        NEmpty: defineComponent({ template: '<div />' }),
         NIcon: defineComponent({ template: '<span><slot /></span>' }),
-        NScrollbar: defineComponent({ template: '<div><slot /></div>' }),
         NTooltip: defineComponent({ template: '<div><slot name="trigger" /><slot /></div>' }),
       },
     },
@@ -39,27 +38,30 @@ function createWrapper() {
 }
 
 describe('FileFavoriteSidebar', () => {
-  it('shows the directory tree by default and can switch to favorites', async () => {
+  it('renders quick entries, favorites, and directory tree together in collapsible groups', async () => {
     const wrapper = createWrapper()
 
-    expect(wrapper.find('[data-testid="directory-tree"]').exists()).toBe(true)
-
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('收藏'))
-      ?.trigger('click')
-
-    expect(wrapper.find('[data-testid="directory-tree"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('主目录')
+    expect(wrapper.text()).toContain('根目录')
     expect(wrapper.text()).toContain('log')
+    expect(wrapper.find('[data-testid="directory-tree"]').exists()).toBe(true)
     expect(wrapper.get('img[aria-hidden="true"]').attributes('src')).toBeTruthy()
+
+    const treeToggle = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('目录树'))
+    await treeToggle?.trigger('click')
+    expect(wrapper.find('[data-testid="directory-tree"]').exists()).toBe(false)
   })
 
-  it('forwards directory tree navigation', async () => {
+  it('forwards directory tree and favorite navigation', async () => {
     const wrapper = createWrapper()
 
     wrapper.findComponent(DirectoryTreeStub).vm.$emit('navigate', '/home')
+    const homeButton = wrapper.findAll('button').find((button) => button.text() === '主目录')
+    await homeButton?.trigger('click')
 
-    expect(wrapper.emitted('navigate')).toEqual([['/home']])
+    expect(wrapper.emitted('navigate')).toEqual([['/home'], ['/home/alex']])
   })
 
   it('resizes the sidebar from its right edge within the supported range', async () => {
