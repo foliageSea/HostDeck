@@ -160,6 +160,22 @@ class FileController {
     }
   }
 
+  Future<Response> homeDirectory(Request request) async {
+    late final SshSession session;
+    try {
+      session = await _resolveSession(request);
+    } catch (error) {
+      return _sessionErrorResponse(error);
+    }
+
+    try {
+      final path = await _fileService.getHomeDirectory(session);
+      return Result.ok({'path': path});
+    } catch (e) {
+      return Result.fail(500, describeFileOperationError(e));
+    }
+  }
+
   Future<Response> listFiles(Request request) async {
     final path = request.url.queryParameters['path'] ?? '.';
 

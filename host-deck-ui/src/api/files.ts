@@ -14,6 +14,10 @@ export interface DirectorySizeResult {
   size: number
 }
 
+export interface HomeDirectoryResult {
+  path: string
+}
+
 export type FileTaskType = 'copy' | 'move' | 'delete' | 'extract' | 'compress'
 export type FileTaskStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled'
 
@@ -53,6 +57,13 @@ export const filesApi = {
   deleteSession: async (sessionId: string) => {
     const response = await http.delete('/api/files/session', {
       params: { sessionId },
+    })
+    return response.data
+  },
+
+  home: async (connectionId: string) => {
+    const response = await http.get<HomeDirectoryResult>('/api/files/home', {
+      params: { connectionId },
     })
     return response.data
   },

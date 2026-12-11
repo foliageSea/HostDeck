@@ -70,6 +70,7 @@ import {
   permissionMatrixToMode,
   permissionModeToMatrix,
   permissionToMode,
+  resolveInitialDirectoryPath,
   type PermissionMatrix,
 } from './utils'
 
@@ -1296,11 +1297,24 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 onMounted(async () => {
-  const initialPath = props.path || '/'
+  const explicitPath = props.path?.trim()
+  const initialPath = await resolveInitialDirectoryPath({
+    connectionId: fileStore.connectionId,
+    explicitPath,
+    fetchHomeDirectory: filesApi.home,
+  })
   try {
     await fileStore.fetchFiles(initialPath)
   } catch (error) {
-    notifyOpenError(resolve(initialPath), error)
+    if (!explicitPath && initialPath !== '/') {
+      try {
+        await fileStore.fetchFiles('/')
+      } catch (fallbackError) {
+        notifyOpenError('/', fallbackError)
+      }
+    } else {
+      notifyOpenError(resolve(initialPath), error)
+    }
   }
 
   syncPathInput()

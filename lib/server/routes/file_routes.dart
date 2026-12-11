@@ -3,6 +3,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:host_deck/server/features/files/file_controller.dart';
 
 void registerFileRoutes(Router router, FileController controller) {
+  router.get('/api/files/home', controller.homeDirectory);
   router.get('/api/files/list', controller.listFiles);
   router.get('/api/files/directory-size', controller.directorySize);
   router.post('/api/files/session', controller.createSession);

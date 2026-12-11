@@ -10,6 +10,10 @@ class FileService {
 
   FileService(this._repository);
 
+  Future<String> getHomeDirectory(SshSession session) {
+    return _repository.getHomeDirectory(session);
+  }
+
   Future<List<FileItem>> listFiles(SshSession session, String path) {
     return _repository.listFiles(session, path);
   }

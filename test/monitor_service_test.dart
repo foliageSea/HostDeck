@@ -22,6 +22,10 @@ class MockSshRepository implements SshRepository {
   }
 
   @override
+  Future<String> getHomeDirectory(SshSession session) =>
+      throw UnimplementedError();
+
+  @override
   Future<int> getDirectorySize(SshSession session, String path) =>
       throw UnimplementedError();
 

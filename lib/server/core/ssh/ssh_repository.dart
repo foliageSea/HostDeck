@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:host_deck/server/core/ssh/shell_invocation.dart';
 import 'package:host_deck/server/core/ssh/ssh_connection_handle.dart';
@@ -248,6 +249,15 @@ class SshRepository {
     } finally {
       stopwatch.stop();
     }
+  }
+
+  Future<String> getHomeDirectory(SshSession session) async {
+    final sftp = await session.sftp();
+    final rawPath = (await sftp.absolute('.')).trim();
+    if (rawPath.isEmpty || !rawPath.startsWith('/')) {
+      return '/';
+    }
+    return p.posix.normalize(rawPath);
   }
 
   Future<List<FileItem>> listFiles(SshSession session, String path) async {
