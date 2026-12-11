@@ -4,16 +4,24 @@ import { defineComponent } from 'vue'
 import type { DockerViewController } from '../useDockerView'
 import DockerContainersTab from '../../components/DockerContainersTab.vue'
 
-const { list } = vi.hoisted(() => ({ list: vi.fn() }))
+const { list, settingsStore } = vi.hoisted(() => ({
+  list: vi.fn(),
+  settingsStore: { customEgressIp: '' },
+}))
 vi.mock('@/api/port-forward', () => ({ portForwardApi: { list } }))
 vi.mock('@/lib/ui', () => ({ getUiApi: () => ({ message: { error: vi.fn() } }) }))
+vi.mock('@/stores/settings', () => ({ useSettingsStore: () => settingsStore }))
 
 const Dropdown = defineComponent({
   name: 'NDropdown', props: ['options'], emits: ['select'], template: '<div><slot /></div>',
 })
 const Slot = defineComponent({ template: '<div><slot /></div>' })
 const wrappers: Array<{ unmount(): void }> = []
-afterEach(() => { wrappers.splice(0).forEach((wrapper) => wrapper.unmount()); vi.resetAllMocks() })
+afterEach(() => {
+  wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
+  settingsStore.customEgressIp = ''
+  vi.resetAllMocks()
+})
 
 function mountTab(ports = ['0.0.0.0:5099->5099/tcp']) {
   const container = { id: 'web', name: 'web', state: 'running', status: 'Up', ports, networks: [] }
@@ -53,6 +61,15 @@ describe('Docker port menu loads saved forwards when opened', () => {
     expect(list).toHaveBeenCalledOnce()
     expect(options().find((option) => option.key === 'open-forward')?.label).toBe('打开转发')
     expect(options().some((option) => option.key === 'create-forward')).toBe(false)
+    expect(view.text()).toContain('/port-forward/12/')
+  })
+
+  it('uses custom egress IP for forwarded HTTP URL when configured', async () => {
+    settingsStore.customEgressIp = '203.0.113.10'
+    list.mockResolvedValue([{ protocol: 'http', remoteHost: '127.0.0.1', remotePort: 5099, status: 'running', accessPath: '/port-forward/12/' }])
+    const { view } = mountMenu()
+    await flushPromises()
+    expect(view.text()).toContain('http://203.0.113.10')
     expect(view.text()).toContain('/port-forward/12/')
   })
 

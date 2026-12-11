@@ -28,6 +28,10 @@ import {
   type PortForwardRule,
   type PortForwardStatus,
 } from '@/api/port-forward'
+import {
+  resolvePortForwardHttpUrl,
+  resolvePortForwardTcpAddress,
+} from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
 import { useInitialFlowFit } from '@/hooks/useInitialFlowFit'
 import { useSettingsStore } from '@/stores/settings'
@@ -251,11 +255,9 @@ function statusText(status: PortForwardStatus) {
 
 function localAddress(rule: PortForwardRule) {
   if (rule.protocol === 'http' && rule.accessPath) {
-    return new URL(rule.accessPath, window.location.origin).href
+    return resolvePortForwardHttpUrl(rule.accessPath, settingsStore.customEgressIp)
   }
-  const host =
-    rule.bindHost === '0.0.0.0' || rule.bindHost === '::' ? window.location.hostname : rule.bindHost
-  return `${host}:${rule.localPort}`
+  return resolvePortForwardTcpAddress(rule.bindHost, rule.localPort, settingsStore.customEgressIp)
 }
 
 function resetForm() {

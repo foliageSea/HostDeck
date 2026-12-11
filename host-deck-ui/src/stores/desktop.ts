@@ -2,6 +2,7 @@ import { computed, markRaw, onScopeDispose, ref, toRef } from 'vue'
 import { PanelTopClose, PanelTopOpen } from '@lucide/vue'
 import { defineStore } from 'pinia'
 import { createDesktop, type OpenWindowOptions } from '@host-deck/webos'
+import { resolveContainerPortUrl } from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
 import {
   createHostDesktopApps,
@@ -349,7 +350,10 @@ export const useDesktopStore = defineStore('desktop', () => {
   }
   function openPinnedPortLink(id: string) {
     const link = getPinnedPortLinks().find((item) => item.id === id)
-    if (link) window.open(link.url, '_blank', 'noopener')
+    if (!link) return
+    const targetUrl =
+      resolveContainerPortUrl(link.host, link.port, useSettingsStore().customEgressIp) ?? link.url
+    window.open(targetUrl, '_blank', 'noopener')
   }
   function refreshIframeWindow(id: string) {
     if (runtime.windows.find((window) => window.id === id)?.appId === 'iframe-app')

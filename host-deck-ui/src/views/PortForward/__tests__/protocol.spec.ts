@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PortForwardView from '../index.vue'
 
 const mocks = vi.hoisted(() => ({
-  create: vi.fn(), list: vi.fn(), fitView: vi.fn(),
+  create: vi.fn(),
+  list: vi.fn(),
+  fitView: vi.fn(),
+  settingsStore: { isDark: false, customEgressIp: '' },
 }))
 vi.mock('@/api/port-forward', () => ({ portForwardApi: mocks }))
-vi.mock('@/stores/settings', () => ({ useSettingsStore: () => ({ isDark: false }) }))
+vi.mock('@/stores/settings', () => ({ useSettingsStore: () => mocks.settingsStore }))
 vi.mock('@/stores/ssh', () => ({ useSshStore: () => ({
   connectionId: 'conn-1', isConnected: true, username: 'user', host: 'host', port: 22,
 }) }))
@@ -33,6 +36,7 @@ const Form = defineComponent({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.settingsStore.customEgressIp = ''
   mocks.list.mockResolvedValue([])
   mocks.create.mockResolvedValue({ id: 12, protocol: 'http', status: 'running' })
 })
@@ -72,6 +76,53 @@ describe('PortForward protocol form', () => {
       protocol: 'http', name: 'Web', enabled: true, connectionId: 'conn-1',
       remoteHost: '127.0.0.1', remotePort: 3000, bindHost: undefined, localPort: undefined,
     })
+    view.unmount()
+  })
+
+  it('uses custom egress IP when rendering and opening HTTP port forward links', async () => {
+    mocks.settingsStore.customEgressIp = '203.0.113.10'
+    mocks.list.mockResolvedValue([
+      {
+        id: 12,
+        name: 'Web',
+        protocol: 'http',
+        status: 'running',
+        enabled: true,
+        bindHost: '127.0.0.1',
+        localPort: 0,
+        remoteHost: '127.0.0.1',
+        remotePort: 3000,
+        accessPath: '/port-forward/12/',
+      },
+    ])
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const view = shallowMount(PortForwardView, {
+      global: { stubs: {
+        NModal: defineComponent({ template: '<div><slot /><slot name="footer" /></div>' }),
+        NForm: Form,
+        NFormItem: Slot,
+        NButton: Button,
+        NTooltip: defineComponent({ template: '<div><slot name="trigger" /></div>' }),
+        NTag: true,
+        NSwitch: true,
+        NSpin: true,
+        NEmpty: true,
+        NInput: true,
+        NInputNumber: true,
+        NSelect: true,
+        NButtonGroup: Slot,
+      } },
+    })
+    await flushPromises()
+    expect(view.text()).toContain('http://203.0.113.10')
+    expect(view.text()).toContain('/port-forward/12/')
+    await view.findAll('button').find((button) => button.text().includes('打开'))!.trigger('click')
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/^https?:\/\/203\.0\.113\.10(?::\d+)?\/port-forward\/12\/$/),
+      '_blank',
+      'noopener,noreferrer',
+    )
+    openSpy.mockRestore()
     view.unmount()
   })
 })

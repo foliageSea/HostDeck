@@ -8,6 +8,7 @@ const {
   messageWarning,
   openWindow,
   runTask,
+  settingsStore,
   warning,
 } = vi.hoisted(() => ({
   appendOutput: vi.fn(),
@@ -17,6 +18,7 @@ const {
   messageWarning: vi.fn(),
   openWindow: vi.fn(),
   runTask: vi.fn(),
+  settingsStore: { customEgressIp: '' },
   warning: vi.fn(),
 }))
 
@@ -31,6 +33,7 @@ vi.mock('@/stores/desktop', () => ({ useDesktopStore: () => ({ openWindow }) }))
 vi.mock('@/stores/docker-output', () => ({
   useDockerOutputStore: () => ({ createTask, runTask }),
 }))
+vi.mock('@/stores/settings', () => ({ useSettingsStore: () => settingsStore }))
 vi.mock('@/stores/ssh', () => ({
   useSshStore: () => ({ connectionId: 'conn-1', host: 'host.example', username: 'deploy' }),
 }))
@@ -445,5 +448,17 @@ describe('useDockerView volume directory', () => {
 
     expect(openWindow).not.toHaveBeenCalled()
     expect(messageWarning).toHaveBeenCalledWith('该存储卷缺少挂载点路径，无法打开目录。')
+  })
+
+  it('uses custom egress IP for container port URLs when configured', () => {
+    const controller = useDockerView({ connectionId: 'conn-1', host: '10.0.0.5' })
+
+    settingsStore.customEgressIp = ''
+    expect(controller.getContainerPortUrl('0.0.0.0:8080->80/tcp')).toBe('http://10.0.0.5:8080')
+
+    settingsStore.customEgressIp = '203.0.113.10'
+    expect(controller.getContainerPortUrl('0.0.0.0:8080->80/tcp')).toBe('http://203.0.113.10:8080')
+
+    settingsStore.customEgressIp = ''
   })
 })

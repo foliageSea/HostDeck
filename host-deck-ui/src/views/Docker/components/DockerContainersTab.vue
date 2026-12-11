@@ -11,11 +11,15 @@ import { getContainerStatusPresentation, parseContainerHostPort } from '../hooks
 import { useContainerListStats } from '../hooks/useContainerListStats'
 import DockerTabToolbar from './DockerTabToolbar.vue'
 import { parseDockerHttpPort } from '../hooks/dockerPortForward'
+import { resolvePortForwardHttpUrl } from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
+import { useSettingsStore } from '@/stores/settings'
 
 const props = defineProps<{
   controller: DockerViewController
 }>()
+
+const settingsStore = useSettingsStore()
 
 const documentVisibility = useDocumentVisibility()
 const runningContainerIds = computed(() =>
@@ -103,7 +107,7 @@ async function checkExistingForward() {
     const rule = matches.find((rule) => rule.status === 'running') ?? matches[0]
     existingForward.value = rule ?? null
     if (rule?.status === 'running' && rule.accessPath) {
-      forwardedUrl.value = new URL(rule.accessPath, window.location.origin).href
+      forwardedUrl.value = resolvePortForwardHttpUrl(rule.accessPath, settingsStore.customEgressIp)
     }
   } catch (error) {
     if (version !== forwardCheckVersion) return

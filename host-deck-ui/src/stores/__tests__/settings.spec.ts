@@ -124,4 +124,22 @@ describe('settings window controls style', () => {
     ).toEqual(settingsStore.windowSwitcherToggleShortcut)
     expect(settingsStore.windowSwitchShortcut.code).toBe('Backquote')
   })
+
+  it('persists and clears custom egress IP in localStorage', async () => {
+    const settingsStore = useSettingsStore()
+
+    expect(settingsStore.customEgressIp).toBe('')
+
+    settingsStore.setCustomEgressIp(' 203.0.113.10 ')
+    await nextTick()
+
+    expect(settingsStore.customEgressIp).toBe('203.0.113.10')
+    expect(window.localStorage.getItem('host-deck-ui.customEgressIp')).toBe('203.0.113.10')
+
+    settingsStore.setCustomEgressIp('')
+    await nextTick()
+
+    expect(settingsStore.customEgressIp).toBe('')
+    expect(window.localStorage.getItem('host-deck-ui.customEgressIp')).toBeNull()
+  })
 })

@@ -4,6 +4,7 @@ import type { WallpaperSettings, WallpaperTarget } from '@/lib/wallpapers'
 export interface UiSettingsPayload {
   desktopWallpaper?: WallpaperSettings
   loginWallpaper?: WallpaperSettings
+  customEgressIp?: string
 }
 
 export interface UploadedWallpaper {

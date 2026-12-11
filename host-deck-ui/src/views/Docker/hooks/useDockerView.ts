@@ -15,9 +15,15 @@ import {
   type DockerNetwork,
   type DockerVolume,
 } from '@/api/docker'
+import {
+  normalizeEgressHost,
+  resolveContainerPortUrl,
+  resolvePortForwardHttpUrl,
+} from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
 import { useDesktopStore } from '@/stores/desktop'
 import { useDockerOutputStore } from '@/stores/docker-output'
+import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
 import { useUploadCenterStore } from '@/stores/upload-center'
 import { dirname } from '@/utils/path'
@@ -41,6 +47,7 @@ export type { DockerViewProps } from './dockerViewTypes'
 export function useDockerView(props: DockerViewProps) {
   const desktopStore = useDesktopStore()
   const outputStore = useDockerOutputStore()
+  const settingsStore = useSettingsStore()
   const sshStore = useSshStore()
   const uploadCenterStore = useUploadCenterStore()
   const childWindowOptions = {
@@ -291,7 +298,8 @@ export function useDockerView(props: DockerViewProps) {
   }
 
   function getContainerPortLink(container: DockerContainer, portText: string) {
-    const host = (props.host ?? sshStore.host).trim()
+    const defaultHost = (props.host ?? sshStore.host).trim()
+    const host = normalizeEgressHost(settingsStore.customEgressIp) || defaultHost
     const port = parseContainerHostPort(portText)
     const url = getContainerPortUrl(portText)
 
@@ -313,11 +321,7 @@ export function useDockerView(props: DockerViewProps) {
     const host = (props.host ?? sshStore.host).trim()
     const hostPort = parseContainerHostPort(portText)
 
-    if (!host || !hostPort) {
-      return null
-    }
-
-    return `http://${host}:${hostPort}`
+    return resolveContainerPortUrl(host, hostPort, settingsStore.customEgressIp)
   }
 
   function openContainerPort(portText: string) {
@@ -339,7 +343,9 @@ export function useDockerView(props: DockerViewProps) {
     try {
       const rule = await createDockerHttpForward(requireConnectionId(), container.name, target)
       getUiApi().message.success('HTTP 转发已就绪。')
-      return rule.accessPath ? new URL(rule.accessPath, window.location.origin).href : null
+      return rule.accessPath
+        ? resolvePortForwardHttpUrl(rule.accessPath, settingsStore.customEgressIp)
+        : null
     } catch (error) {
       getUiApi().message.error(error instanceof Error ? error.message : '创建 HTTP 转发失败。')
       return null

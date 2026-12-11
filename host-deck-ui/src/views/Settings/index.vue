@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { AppWindow, Image as ImageIcon, Keyboard, Network, Palette, ShieldCheck } from '@lucide/vue'
 import { isAxiosError } from 'axios'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { settingsApi } from '@/api/settings'
 import { downloadBlob } from '@/lib/download'
+import { normalizeEgressHost, validateEgressHost } from '@/lib/egress-host'
 import { createKeyboardShortcut, formatKeyboardShortcut } from '@/lib/keyboard-shortcut'
 import { getUiApi } from '@/lib/ui'
 import BackendPortsSection from './components/BackendPortsSection.vue'
@@ -21,6 +22,9 @@ const serviceVersionLoading = ref(true)
 const clearingBrowserCache = ref(false)
 const externalAccess = ref(false)
 const externalAccessLoading = ref(false)
+const customEgressIpInput = ref(settingsStore.customEgressIp)
+const savingCustomEgressIp = ref(false)
+const customEgressIpError = ref('')
 const exportingLogs = ref(false)
 const recordingWindowSwitchShortcut = ref(false)
 const recordingWindowSwitcherToggleShortcut = ref(false)
@@ -29,6 +33,44 @@ const canClearBrowserCache = computed(() => Boolean(window.hostDeck?.app?.clearB
 const canManageExternalAccess = computed(() =>
   Boolean(window.hostDeck?.app?.getExternalAccess && window.hostDeck?.app?.setExternalAccess),
 )
+const customEgressIpDirty = computed(
+  () => normalizeEgressHost(customEgressIpInput.value) !== settingsStore.customEgressIp,
+)
+
+watch(
+  () => settingsStore.customEgressIp,
+  (value) => {
+    customEgressIpInput.value = value
+    customEgressIpError.value = ''
+  },
+)
+
+function handleCustomEgressIpInput(value: string) {
+  customEgressIpInput.value = value
+  if (customEgressIpError.value) {
+    customEgressIpError.value = validateEgressHost(value) ?? ''
+  }
+}
+
+async function saveCustomEgressIp() {
+  const validationError = validateEgressHost(customEgressIpInput.value)
+  customEgressIpError.value = validationError ?? ''
+  if (validationError) {
+    getUiApi().message.warning(validationError)
+    return
+  }
+
+  savingCustomEgressIp.value = true
+  try {
+    const saved = await settingsStore.saveCustomEgressIp(customEgressIpInput.value)
+    customEgressIpInput.value = saved
+    getUiApi().message.success(saved ? '自定义出口 IP 已保存。' : '已恢复默认出口地址。')
+  } catch (error) {
+    getUiApi().message.error(error instanceof Error ? error.message : '保存自定义出口 IP 失败。')
+  } finally {
+    savingCustomEgressIp.value = false
+  }
+}
 
 async function handleTabChange(tab: string | number) {
   if (tab !== 'ports') {
@@ -501,6 +543,42 @@ async function exportLogs() {
                       : '获取失败'
                 }}
               </NTag>
+            </div>
+
+            <div
+              class="app-radius-item flex flex-col gap-[12px] rounded-[14px] border border-[rgba(148,163,184,0.16)] p-[14px]"
+            >
+              <div>
+                <div class="text-[14px] font-600">自定义出口 IP</div>
+                <div class="mt-[4px] text-[12px] text-[rgba(148,163,184,0.96)]">
+                  用于端口转发链接跳转和 Docker 容器映射链接跳转，留空时默认使用当前访问地址或 SSH
+                  主机。
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-[8px]">
+                <NInput
+                  :value="customEgressIpInput"
+                  class="min-w-[200px] flex-1"
+                  clearable
+                  placeholder="例如 203.0.113.10 或 example.com"
+                  :status="customEgressIpError ? 'error' : undefined"
+                  aria-label="自定义出口 IP"
+                  @update:value="handleCustomEgressIpInput"
+                  @keydown.enter="saveCustomEgressIp"
+                />
+                <NButton
+                  type="primary"
+                  secondary
+                  :loading="savingCustomEgressIp"
+                  :disabled="!customEgressIpDirty"
+                  @click="saveCustomEgressIp"
+                >
+                  保存
+                </NButton>
+              </div>
+              <div v-if="customEgressIpError" class="text-[12px] text-[#ef4444]">
+                {{ customEgressIpError }}
+              </div>
             </div>
 
             <div

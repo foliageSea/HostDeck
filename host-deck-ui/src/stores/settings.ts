@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { settingsApi } from '@/api/settings'
+import { normalizeEgressHost, validateEgressHost } from '@/lib/egress-host'
 import { useDesktopPreferencesStore } from './desktop-preferences'
 export type { CornerStyle } from './desktop-preferences'
 export type { DockPosition } from '@host-deck/webos'
@@ -18,6 +19,7 @@ const EDITOR_FONT_SIZE_STORAGE_KEY = 'host-deck-ui.editorFontSize'
 const EDITOR_FONT_FAMILY_STORAGE_KEY = 'host-deck-ui.editorFontFamily'
 const DESKTOP_WALLPAPER_STORAGE_KEY = 'host-deck-ui.desktopWallpaper'
 const LOGIN_WALLPAPER_STORAGE_KEY = 'host-deck-ui.loginWallpaper'
+const CUSTOM_EGRESS_IP_STORAGE_KEY = 'host-deck-ui.customEgressIp'
 
 const DEFAULT_TERMINAL_FONT_SIZE = 14
 const DEFAULT_TERMINAL_FONT_FAMILY = '"Maple Mono"'
@@ -137,6 +139,11 @@ function resolveStoredPrimaryColor(): string {
   return normalizePrimaryColor(window.localStorage.getItem(PRIMARY_COLOR_STORAGE_KEY))
 }
 
+function resolveStoredCustomEgressIp(): string {
+  const stored = normalizeEgressHost(window.localStorage.getItem(CUSTOM_EGRESS_IP_STORAGE_KEY))
+  return validateEgressHost(stored) === null ? stored : ''
+}
+
 function resolveStoredWallpaper(storageKey: string): WallpaperSettings {
   const value = window.localStorage.getItem(storageKey)
   if (!value) {
@@ -189,6 +196,7 @@ export const useSettingsStore = defineStore('settings', () => {
     resolveStoredWallpaper(DESKTOP_WALLPAPER_STORAGE_KEY),
   )
   const loginWallpaper = computed(() => desktopWallpaper.value)
+  const customEgressIp = ref(resolveStoredCustomEgressIp())
   const isInitializing = ref(false)
   const hasInitialized = ref(false)
   const suspendWallpaperPersistence = ref(false)
@@ -229,7 +237,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function persistWallpapers() {
+  async function persistUiSettings() {
     if (suspendWallpaperPersistence.value) {
       return
     }
@@ -237,6 +245,7 @@ export const useSettingsStore = defineStore('settings', () => {
     await settingsApi.saveUiSettings({
       desktopWallpaper: serializeWallpaperSettings(desktopWallpaper.value),
       loginWallpaper: serializeWallpaperSettings(desktopWallpaper.value),
+      customEgressIp: customEgressIp.value,
     })
   }
 
@@ -247,7 +256,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
     wallpaperPersistTimer = window.setTimeout(() => {
       wallpaperPersistTimer = null
-      void persistWallpapers()
+      void persistUiSettings()
     }, WALLPAPER_PERSIST_DEBOUNCE_MS)
   }
 
@@ -264,6 +273,10 @@ export const useSettingsStore = defineStore('settings', () => {
         desktopWallpaper.value = normalizeWallpaperSettings(data.desktopWallpaper)
       } else if (data.loginWallpaper) {
         desktopWallpaper.value = normalizeWallpaperSettings(data.loginWallpaper)
+      }
+      if (typeof data.customEgressIp === 'string') {
+        const normalized = normalizeEgressHost(data.customEgressIp)
+        customEgressIp.value = validateEgressHost(normalized) === null ? normalized : ''
       }
     } finally {
       suspendWallpaperPersistence.value = false
@@ -331,6 +344,18 @@ export const useSettingsStore = defineStore('settings', () => {
     { deep: true, immediate: true },
   )
 
+  watch(
+    customEgressIp,
+    (value) => {
+      if (value) {
+        window.localStorage.setItem(CUSTOM_EGRESS_IP_STORAGE_KEY, value)
+      } else {
+        window.localStorage.removeItem(CUSTOM_EGRESS_IP_STORAGE_KEY)
+      }
+    },
+    { immediate: true },
+  )
+
   function toggleTheme() {
     themeMode.value = isDark.value ? 'light' : 'dark'
   }
@@ -389,8 +414,30 @@ export const useSettingsStore = defineStore('settings', () => {
     desktopWallpaper.value = createDefaultWallpaperSettings()
   }
 
+  function setCustomEgressIp(value: string) {
+    const normalized = normalizeEgressHost(value)
+    const validationError = validateEgressHost(normalized)
+    if (validationError) {
+      throw new Error(validationError)
+    }
+    customEgressIp.value = normalized
+  }
+
+  async function saveCustomEgressIp(value: string) {
+    const previous = customEgressIp.value
+    setCustomEgressIp(value)
+    try {
+      await persistUiSettings()
+      return customEgressIp.value
+    } catch (error) {
+      customEgressIp.value = previous
+      throw error
+    }
+  }
+
   return {
     cornerStyle,
+    customEgressIp,
     darkWindowBorder,
     desktopWallpaper,
     dockAutoHide,
@@ -407,6 +454,8 @@ export const useSettingsStore = defineStore('settings', () => {
     resetLoginWallpaper,
     resetPrimaryColor,
     resetWindowSwitchShortcut,
+    saveCustomEgressIp,
+    setCustomEgressIp,
     setTheme,
     setDesktopWallpaper,
     setEditorFontFamily,
