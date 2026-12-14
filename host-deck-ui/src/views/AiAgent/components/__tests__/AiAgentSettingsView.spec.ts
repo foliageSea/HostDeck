@@ -375,4 +375,49 @@ describe('AiAgentSettingsView', () => {
     expect(refresh).toHaveBeenCalledOnce()
     expect((wrapper.vm as unknown as { activeTab: string }).activeTab).toBe('notifications')
   })
+
+  it('reports feedback when sending a test notification succeeds or fails asynchronously', async () => {
+    class FakeNotification {
+      static permission: NotificationPermission = 'granted'
+      static instances: FakeNotification[] = []
+
+      title: string
+      options?: NotificationOptions
+      onclick: ((event: Event) => void) | null = null
+      onshow: ((event: Event) => void) | null = null
+      onerror: ((event: Event) => void) | null = null
+      close = vi.fn()
+
+      constructor(title: string, options?: NotificationOptions) {
+        this.title = title
+        this.options = options
+        FakeNotification.instances.push(this)
+      }
+    }
+
+    vi.stubGlobal('Notification', FakeNotification)
+    try {
+      const store = useAiAgentStore()
+      store.notificationPermission = 'granted'
+      const wrapper = mountView()
+      await flushPromises()
+
+      const testButton = getButton(wrapper, '发送测试通知')
+      expect(testButton).toBeDefined()
+
+      await testButton?.trigger('click')
+      expect(FakeNotification.instances).toHaveLength(1)
+      expect(FakeNotification.instances[0]!.options).not.toHaveProperty('tag')
+
+      FakeNotification.instances[0]!.onshow?.(new Event('show'))
+      expect(uiMocks.message.success).toHaveBeenCalledTimes(1)
+
+      await testButton?.trigger('click')
+      expect(FakeNotification.instances).toHaveLength(2)
+      FakeNotification.instances[1]!.onerror?.(new Event('error'))
+      expect(uiMocks.message.warning).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

@@ -36,6 +36,10 @@ const isPreviewMode = process.env.HOST_DECK_ELECTRON_MODE === 'preview'
 const useDevServers = !app.isPackaged && !isPreviewMode
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.foliagesea.hostdeck')
+}
+
 let applicationUrl = null
 let isQuitting = false
 let mainWindow = null

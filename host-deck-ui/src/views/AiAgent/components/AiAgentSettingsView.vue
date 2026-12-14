@@ -257,7 +257,17 @@ watch(
   { immediate: true },
 )
 
+let testNotificationTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearTestNotificationTimer() {
+  if (testNotificationTimer !== null) {
+    clearTimeout(testNotificationTimer)
+    testNotificationTimer = null
+  }
+}
+
 onBeforeUnmount(() => {
+  clearTestNotificationTimer()
   if (props.windowId) desktopStore.setWindowBeforeClose(props.windowId)
 })
 
@@ -509,14 +519,36 @@ async function allowNotifications() {
 }
 
 function sendTestNotification() {
+  store.refreshNotificationPermission()
+  clearTestNotificationTimer()
+
+  let settled = false
+  const settle = (kind: 'success' | 'warning' | 'info', text: string) => {
+    if (settled) return
+    settled = true
+    clearTestNotificationTimer()
+    getUiApi().message[kind](text)
+  }
+
   const notification = showBrowserNotification({
     title: 'AI Agent 测试通知',
     body: '浏览器通知已正常工作。',
-    tag: 'ai-agent-test-notification',
+    onShow: () => {
+      settle('success', '已发送测试通知，若未看到弹窗请检查系统通知设置或免打扰模式。')
+    },
+    onError: () => {
+      settle('warning', '系统未能显示测试通知，请检查操作系统通知权限或免打扰设置。')
+    },
   })
+
   if (!notification) {
-    getUiApi().message.warning('未能发送测试通知，请检查浏览器通知权限或系统免打扰设置。')
+    settle('warning', '未能发送测试通知，请检查浏览器通知权限或系统免打扰设置。')
+    return
   }
+
+  testNotificationTimer = setTimeout(() => {
+    settle('info', '已触发测试通知，若未看到系统弹窗，请检查系统通知权限或免打扰设置。')
+  }, 800)
 }
 
 function providerStatusLabel(provider: { id: string; hasCredentials: boolean }) {

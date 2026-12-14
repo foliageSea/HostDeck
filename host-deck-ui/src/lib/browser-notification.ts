@@ -8,6 +8,8 @@ export interface BrowserNotificationOptions {
   tag?: string
   icon?: string
   onClick?: () => void
+  onShow?: () => void
+  onError?: () => void
 }
 
 function notificationApi(): typeof Notification | null {
@@ -47,11 +49,22 @@ export function showBrowserNotification(options: BrowserNotificationOptions): No
   if (!api || browserNotificationSupport() !== 'supported') return null
   if (api.permission !== 'granted') return null
   try {
-    const notification = new api(options.title, {
-      body: options.body,
-      tag: options.tag,
-      icon: options.icon,
-    })
+    const init: NotificationOptions = {}
+    if (options.body !== undefined) init.body = options.body
+    if (options.tag !== undefined) init.tag = options.tag
+    if (options.icon !== undefined) init.icon = options.icon
+
+    const notification = new api(options.title, init)
+    if (options.onShow) {
+      notification.onshow = () => {
+        options.onShow?.()
+      }
+    }
+    if (options.onError) {
+      notification.onerror = () => {
+        options.onError?.()
+      }
+    }
     notification.onclick = () => {
       try {
         window.focus()

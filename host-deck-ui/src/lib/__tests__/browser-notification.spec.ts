@@ -14,6 +14,8 @@ class FakeNotification {
   title: string
   options?: NotificationOptions
   onclick: ((event: Event) => void) | null = null
+  onshow: ((event: Event) => void) | null = null
+  onerror: ((event: Event) => void) | null = null
   close = vi.fn()
 
   constructor(title: string, options?: NotificationOptions) {
@@ -109,6 +111,28 @@ describe('browser notification helper', () => {
     expect(window.focus).toHaveBeenCalledTimes(1)
     expect(onClick).toHaveBeenCalledTimes(1)
     expect(FakeNotification.instances[0]!.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('forwards onShow and onError callbacks and omits undefined options', () => {
+    installNotificationApi('granted')
+    const onShow = vi.fn()
+    const onError = vi.fn()
+    const notification = showBrowserNotification({
+      body: '浏览器通知已正常工作。',
+      onError,
+      onShow,
+      title: 'AI Agent 测试通知',
+    })
+
+    expect(notification).toBeInstanceOf(FakeNotification)
+    expect(FakeNotification.instances[0]!.options).toEqual({
+      body: '浏览器通知已正常工作。',
+    })
+
+    notification!.onshow?.(new Event('show'))
+    notification!.onerror?.(new Event('error'))
+    expect(onShow).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledTimes(1)
   })
 
   it('does not show notifications without permission', () => {
