@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
+  Bell,
   CheckCircle2,
   ChevronDown,
   KeyRound,
@@ -16,6 +17,7 @@ import {
   type AiAgentProviderCatalog,
   type AiAgentProviderUpdate,
 } from '@/api/ai-agent'
+import { showBrowserNotification } from '@/lib/browser-notification'
 import { getUiApi } from '@/lib/ui'
 import { useAiAgentStore } from '@/stores/ai-agent'
 import { useDesktopStore } from '@/stores/desktop'
@@ -506,6 +508,17 @@ async function allowNotifications() {
   await store.requestNotificationAccess()
 }
 
+function sendTestNotification() {
+  const notification = showBrowserNotification({
+    title: 'AI Agent 测试通知',
+    body: '浏览器通知已正常工作。',
+    tag: 'ai-agent-test-notification',
+  })
+  if (!notification) {
+    getUiApi().message.warning('未能发送测试通知，请检查浏览器通知权限或系统免打扰设置。')
+  }
+}
+
 function providerStatusLabel(provider: { id: string; hasCredentials: boolean }) {
   if (provider.hasCredentials) return provider.id === 'openai-codex' ? '已登录' : '已配置'
   return '缺少凭据'
@@ -804,47 +817,82 @@ function providerStatusLabel(provider: { id: string; hasCredentials: boolean }) 
       </NTabPane>
       <NTabPane name="notifications" tab="通知" class="agent-fill-settings-pane">
         <div class="agent-notification-settings app-scrollbar app-scrollbar-compact">
-          <div class="agent-notification-list">
-            <div class="agent-notification-row">
-              <strong>任务完成时通知</strong>
-              <NSwitch
-                :value="store.notificationPreferences.runComplete"
-                @update:value="setRunCompleteNotification"
-              />
-            </div>
-            <div class="agent-notification-row">
-              <strong>Agent 提问时通知</strong>
-              <NSwitch
-                :value="store.notificationPreferences.question"
-                @update:value="setQuestionNotification"
-              />
-            </div>
-          </div>
-          <div class="agent-notification-permission">
-            <NAlert
-              v-if="store.notificationPermission === 'granted'"
-              type="success"
-              :bordered="false"
-            >
-              浏览器通知已授权
-            </NAlert>
-            <NAlert
-              v-else-if="store.notificationPermission === 'denied'"
-              type="warning"
-              :bordered="false"
-            >
-              浏览器已拒绝通知权限，请在浏览器的站点设置中重新允许
-            </NAlert>
-            <NAlert
-              v-else-if="store.notificationPermission === 'unsupported'"
-              type="warning"
-              :bordered="false"
-            >
-              当前环境不支持浏览器通知（需要 HTTPS 或 localhost）
-            </NAlert>
-            <div v-else class="agent-notification-permission-row">
-              <span>尚未授予浏览器通知权限</span>
-              <NButton size="small" type="primary" @click="allowNotifications"> 允许通知 </NButton>
+          <div class="agent-notification-layout">
+            <aside class="agent-notification-sidebar">
+              <div class="agent-notification-permission-head">
+                <CheckCircle2
+                  v-if="store.notificationPermission === 'granted'"
+                  :size="16"
+                  class="agent-notification-icon provider-status-ok"
+                />
+                <TriangleAlert
+                  v-else-if="
+                    store.notificationPermission === 'denied' ||
+                    store.notificationPermission === 'unsupported'
+                  "
+                  :size="16"
+                  class="agent-notification-icon provider-status-warn"
+                />
+                <Bell v-else :size="16" class="agent-notification-icon agent-notification-icon-muted" />
+                <strong>
+                  <template v-if="store.notificationPermission === 'granted'">
+                    浏览器通知已授权
+                  </template>
+                  <template v-else-if="store.notificationPermission === 'denied'">
+                    浏览器通知已拒绝
+                  </template>
+                  <template v-else-if="store.notificationPermission === 'unsupported'">
+                    不支持浏览器通知
+                  </template>
+                  <template v-else>尚未授予浏览器通知权限</template>
+                </strong>
+              </div>
+              <p
+                v-if="store.notificationPermission === 'denied'"
+                class="agent-notification-permission-desc"
+              >
+                浏览器已拒绝通知权限，请在浏览器的站点设置中重新允许
+              </p>
+              <p
+                v-else-if="store.notificationPermission === 'unsupported'"
+                class="agent-notification-permission-desc"
+              >
+                当前环境不支持浏览器通知（需要 HTTPS 或 localhost）
+              </p>
+              <NButton
+                v-if="store.notificationPermission === 'granted'"
+                secondary
+                block
+                size="small"
+                @click="sendTestNotification"
+              >
+                发送测试通知
+              </NButton>
+              <NButton
+                v-else-if="store.notificationPermission === 'default'"
+                type="primary"
+                block
+                size="small"
+                @click="allowNotifications"
+              >
+                允许通知
+              </NButton>
+            </aside>
+            <div class="agent-notification-card">
+              <div class="agent-notification-row">
+                <strong>任务完成时通知</strong>
+                <NSwitch
+                  :value="store.notificationPreferences.runComplete"
+                  @update:value="setRunCompleteNotification"
+                />
+              </div>
+              <div class="agent-notification-row">
+                <strong>Agent 提问时通知</strong>
+                <NSwitch
+                  :value="store.notificationPreferences.question"
+                  @update:value="setQuestionNotification"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -1218,20 +1266,70 @@ function providerStatusLabel(provider: { id: string; hasCredentials: boolean }) 
 }
 
 .agent-notification-settings {
-  display: grid;
+  display: flex;
   min-height: 0;
   flex: 1;
-  align-content: start;
-  gap: 14px;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 6px;
+  padding: 2px 6px 8px 0;
   scrollbar-gutter: stable;
 }
 
-.agent-notification-list {
+.agent-notification-layout {
   display: grid;
+  width: 100%;
+  grid-template-columns: var(--provider-sidebar-width) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.agent-notification-sidebar {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+.agent-notification-permission-head {
+  display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.agent-notification-permission-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.agent-notification-icon {
+  flex-shrink: 0;
+}
+
+.agent-notification-icon-muted {
+  color: var(--n-text-color-3);
+}
+
+.agent-notification-permission-desc {
+  margin: 0;
+  color: var(--n-text-color-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-notification-card {
+  display: grid;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  overflow: hidden;
+}
+
+.agent-notification-card > * + * {
+  border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
 }
 
 .agent-notification-row {
@@ -1239,34 +1337,18 @@ function providerStatusLabel(provider: { id: string; hasCredentials: boolean }) 
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--n-border-color);
-  border-radius: 9px;
+  padding: 14px 16px;
 }
 
 .agent-notification-row strong {
   font-size: 13px;
-  font-weight: 600;
-}
-
-.agent-notification-permission {
-  display: grid;
-  gap: 8px;
-}
-
-.agent-notification-permission-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--n-border-color);
-  border-radius: 9px;
-  color: var(--n-text-color-3);
-  font-size: 12px;
+  font-weight: 500;
 }
 
 @media (max-width: 720px) {
+  .agent-notification-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .provider-picker-list {
     grid-template-columns: minmax(0, 1fr);
   }
