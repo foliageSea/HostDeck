@@ -363,7 +363,7 @@ watch(showSettings, (value) => {
     :class="
       settingsStore.isDark
         ? 'bg-[linear-gradient(180deg,rgba(15,23,42,0.18),rgba(15,23,42,0.06))]'
-        : 'bg-[linear-gradient(180deg,rgba(255,255,255,0.7),rgba(226,232,240,0.36))]'
+        : 'bg-[linear-gradient(180deg,rgba(242,244,247,0.84),rgba(229,234,240,0.6))]'
     "
     @wheel.capture="handleWheel"
   >

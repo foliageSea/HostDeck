@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
           :class="
             settingsStore.isDark
               ? 'border-[rgba(255,255,255,0.08)] bg-[rgba(28,33,44,0.92)] text-[rgba(148,163,184,0.92)]'
-              : 'border-[rgba(15,23,42,0.07)] bg-white/95 text-[#64748b]'
+              : 'border-[rgba(15,23,42,0.08)] bg-[rgba(233,237,242,0.96)] text-[#526071]'
           "
         >
           <div class="flex items-center justify-center">
@@ -480,7 +480,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .files-item-selected-light {
   border-color: color-mix(in srgb, var(--app-primary-color) 26%, transparent);
-  background-color: color-mix(in srgb, var(--app-primary-color) 9%, #ffffff);
+  background-color: color-mix(in srgb, var(--app-primary-color) 10%, #f2f4f7);
   color: #111827;
 }
 

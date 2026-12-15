@@ -838,7 +838,7 @@ onMounted(() => {
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid rgba(148, 163, 184, 0.3);
-  background: rgba(255, 255, 255, 0.68);
+  background: rgba(248, 249, 251, 0.78);
 }
 
 .is-dark .rule-row {
@@ -962,7 +962,7 @@ onMounted(() => {
 .service-node {
   box-sizing: border-box;
   border: 1px solid #d7dee8;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(247, 248, 250, 0.96);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
@@ -1214,7 +1214,7 @@ onMounted(() => {
   border: 1px solid #e2e8f0;
   border-radius: 9px;
   color: #64748b;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(248, 249, 251, 0.92);
   font-size: 10px;
   backdrop-filter: blur(8px);
 }

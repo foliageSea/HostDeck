@@ -30,7 +30,7 @@ const viewButtons = [
     :class="
       settingsStore.isDark
         ? 'border-[rgba(255,255,255,0.07)] bg-[rgba(18,22,30,0.62)] text-[rgba(148,163,184,0.92)]'
-        : 'border-[rgba(15,23,42,0.07)] bg-[#f8fafc]/95 text-[#64748b]'
+        : 'border-[rgba(15,23,42,0.08)] bg-[#e9edf2]/95 text-[#526071]'
     "
   >
     <div class="flex min-w-0 items-center gap-[14px]">

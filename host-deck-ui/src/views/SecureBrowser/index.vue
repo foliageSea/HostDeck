@@ -217,7 +217,7 @@ onMounted(() => {
 <style scoped>
 .secure-browser-view {
   --sb-border: rgba(148, 163, 184, 0.2);
-  --sb-surface: rgba(255, 255, 255, 0.76);
+  --sb-surface: rgba(248, 249, 251, 0.84);
   --sb-muted: #64748b;
   --sb-primary: #2563eb;
   --sb-ok: #15803d;

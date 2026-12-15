@@ -1405,7 +1405,7 @@ onMounted(async () => {
 
       <div
         class="flex min-h-0 min-w-0 flex-1 flex-col"
-        :class="settingsStore.isDark ? 'bg-[rgba(28,33,44,0.62)]' : 'bg-white/92'"
+        :class="settingsStore.isDark ? 'bg-[rgba(28,33,44,0.62)]' : 'bg-[rgba(242,244,247,0.92)]'"
       >
         <FileActionToolbar
           v-model:view-mode="fileStore.viewMode"

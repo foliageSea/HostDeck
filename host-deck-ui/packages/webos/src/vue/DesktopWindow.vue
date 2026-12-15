@@ -75,8 +75,10 @@ const windowChromeClass = computed(() => {
 
   return [
     shadow,
-    'backdrop-blur-[22px] [backdrop-filter:blur(22px)_saturate(135%)]',
-    settingsStore.isDark ? 'bg-[rgba(0,0,0,0.62)]' : 'bg-[rgba(255,255,255,0.66)]',
+    'backdrop-blur-[22px] [backdrop-filter:blur(22px)_saturate(115%)]',
+    settingsStore.isDark
+      ? 'bg-[var(--app-surface-window-glass,rgba(0,0,0,0.62))]'
+      : 'bg-[var(--app-surface-window-glass,rgba(242,244,247,0.8))]',
   ].join(' ')
 })
 
@@ -276,12 +278,12 @@ onUnmounted(stopInteraction)
       :class="[
         settingsStore.isDark
           ? 'border-[rgba(148,163,184,0.14)]'
-          : 'border-[rgba(148,163,184,0.22)]',
+          : 'border-[var(--app-border-subtle,rgba(15,23,42,0.1))]',
         settingsStore.windowBlur
           ? 'bg-transparent'
           : settingsStore.isDark
             ? 'bg-black'
-            : 'bg-white',
+            : 'bg-[var(--app-surface-subtle,#e9edf2)]',
       ]"
       @pointerdown.prevent="startDrag"
       @dblclick="maximizeWindow"
@@ -418,7 +420,7 @@ onUnmounted(stopInteraction)
           ? 'bg-transparent'
           : settingsStore.isDark
             ? 'bg-black'
-            : 'bg-white',
+            : 'bg-[var(--app-surface-window,#f2f4f7)]',
       ]"
     >
       <component

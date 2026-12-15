@@ -213,7 +213,7 @@ onBeforeUnmount(stopColumnResize)
           :class="
             settingsStore.isDark
               ? 'border-[rgba(255,255,255,0.07)] bg-[rgba(255,255,255,0.02)] text-[rgba(203,213,225,0.88)]'
-              : 'border-[rgba(15,23,42,0.07)] bg-[#f8fafc]/80 text-[#475569]'
+              : 'border-[rgba(15,23,42,0.08)] bg-[#e9edf2]/90 text-[#475569]'
           "
         >
           <FolderOpen :size="14" class="shrink-0 opacity-75" />
@@ -327,7 +327,7 @@ onBeforeUnmount(stopColumnResize)
 <style scoped>
 .files-col-selected-light {
   border-color: color-mix(in srgb, var(--app-primary-color) 26%, transparent);
-  background-color: color-mix(in srgb, var(--app-primary-color) 9%, #ffffff);
+  background-color: color-mix(in srgb, var(--app-primary-color) 10%, #f2f4f7);
   color: #111827;
 }
 

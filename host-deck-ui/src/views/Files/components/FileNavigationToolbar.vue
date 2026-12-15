@@ -189,7 +189,7 @@ function handleAddressSurfaceClick(event: MouseEvent) {
       :class="[
         settingsStore.isDark
           ? 'border-[rgba(255,255,255,0.09)] bg-[rgba(255,255,255,0.05)] hover:border-[rgba(255,255,255,0.16)]'
-          : 'border-[rgba(15,23,42,0.1)] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-[rgba(15,23,42,0.2)]',
+          : 'border-[rgba(15,23,42,0.1)] bg-[var(--app-surface-elevated,#f8f9fb)] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-[rgba(15,23,42,0.2)]',
         editingPath
           ? 'border-[var(--app-primary-border-strong)] ring-1 ring-[var(--app-primary-soft)]'
           : 'cursor-text',

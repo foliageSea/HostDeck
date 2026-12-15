@@ -594,7 +594,7 @@ function openLaunchpad() {
           :class="[
             settingsStore.isDark
               ? 'border border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.9)] shadow-[0_24px_70px_rgba(2,6,23,0.35)]'
-              : 'border border-[rgba(148,163,184,0.22)] bg-[rgba(255,255,255,0.94)] shadow-[0_24px_70px_rgba(148,163,184,0.22)]',
+              : 'border border-[rgba(15,23,42,0.12)] bg-[rgba(247,248,250,0.95)] shadow-[0_24px_70px_rgba(15,23,42,0.16)]',
           ]"
           :style="{
             left: `${selectorPosition.x}px`,
@@ -881,13 +881,13 @@ function openLaunchpad() {
   bottom: -1px;
   left: calc(-1px - var(--dock-expansion, 0px) / 2);
   right: calc(-1px - var(--dock-expansion, 0px) / 2);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: inherit;
-  background: rgba(255, 255, 255, 0.36);
-  backdrop-filter: blur(16px) saturate(145%);
+  background: rgba(242, 244, 247, 0.56);
+  backdrop-filter: blur(16px) saturate(120%);
   box-shadow:
-    0 8px 28px rgba(15, 23, 42, 0.12),
-    0 1px 0 rgba(255, 255, 255, 0.2) inset;
+    0 8px 28px rgba(15, 23, 42, 0.1),
+    0 1px 0 rgba(255, 255, 255, 0.35) inset;
   transition:
     left var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1),
     right var(--dock-motion-duration) cubic-bezier(0.22, 1, 0.36, 1);

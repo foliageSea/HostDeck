@@ -372,7 +372,7 @@ function createChartOption(config: {
   const mutedTextColor = isDark ? 'rgba(226,232,240,0.62)' : 'rgba(51,65,85,0.82)'
   const splitLineColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.18)'
   const axisLineColor = isDark ? 'rgba(148,163,184,0.24)' : 'rgba(148,163,184,0.32)'
-  const tooltipBackground = isDark ? 'rgba(15,23,42,0.96)' : 'rgba(255,255,255,0.96)'
+  const tooltipBackground = isDark ? 'rgba(15,23,42,0.96)' : 'rgba(247,248,250,0.96)'
   const tooltipBorder = isDark ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.3)'
 
   return {
@@ -724,7 +724,7 @@ function createChartOption(config: {
             :class="
               settingsStore.isDark
                 ? 'border border-[rgba(148,163,184,0.16)] bg-[linear-gradient(180deg,rgba(15,23,42,0.72),rgba(15,23,42,0.56))]'
-                : 'border border-[rgba(148,163,184,0.22)] bg-[linear-gradient(180deg,rgba(255,255,255,0.92),rgba(248,250,252,0.86))]'
+                : 'border border-[rgba(15,23,42,0.1)] bg-[linear-gradient(180deg,rgba(248,249,251,0.94),rgba(240,243,247,0.9))]'
             "
           >
             <div
@@ -755,7 +755,7 @@ function createChartOption(config: {
           :class="
             settingsStore.isDark
               ? 'border border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.46)]'
-              : 'border border-[rgba(148,163,184,0.22)] bg-[rgba(255,255,255,0.72)]'
+              : 'border border-[rgba(15,23,42,0.1)] bg-[rgba(248,249,251,0.82)]'
           "
         >
           <NSpin size="large" />
@@ -768,7 +768,7 @@ function createChartOption(config: {
           :class="
             settingsStore.isDark
               ? 'border border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.46)]'
-              : 'border border-[rgba(148,163,184,0.22)] bg-[rgba(255,255,255,0.72)]'
+              : 'border border-[rgba(15,23,42,0.1)] bg-[rgba(248,249,251,0.82)]'
           "
         />
 
@@ -854,7 +854,7 @@ function createChartOption(config: {
 
 .host-info {
   --host-border: rgba(148, 163, 184, 0.2);
-  --host-surface: rgba(255, 255, 255, 0.72);
+  --host-surface: rgba(248, 249, 251, 0.82);
   --host-header: rgba(148, 163, 184, 0.06);
   --host-muted: #64748b;
   display: grid;

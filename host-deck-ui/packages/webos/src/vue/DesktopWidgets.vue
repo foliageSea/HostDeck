@@ -331,7 +331,7 @@ onUnmounted(() => {
         :class="
           settingsStore.isDark
             ? 'bg-[#111827] shadow-[0_18px_40px_rgba(0,0,0,0.36),0_0_0_1px_rgba(148,163,184,0.14)]'
-            : 'bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14),0_0_0_1px_rgba(15,23,42,0.06)]'
+            : 'bg-[var(--app-surface-elevated,#f8f9fb)] shadow-[0_18px_40px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.08)]'
         "
       >
         <header

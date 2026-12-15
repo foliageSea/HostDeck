@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
   <div
     class="flex h-full flex-col"
     :class="
-      settingsStore.isDark ? 'bg-[#020617]' : 'bg-[linear-gradient(180deg,#f8fafc_0%,#e2e8f0_100%)]'
+      settingsStore.isDark ? 'bg-[#020617]' : 'bg-[linear-gradient(180deg,#e9edf2_0%,#dce3ec_100%)]'
     "
   >
     <div
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
               :class="[
                 settingsStore.isDark
                   ? 'border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.8)] text-[#cbd5e1] hover:border-[rgba(96,165,250,0.42)] hover:bg-[rgba(30,41,59,0.86)]'
-                  : 'border-[rgba(148,163,184,0.24)] bg-[rgba(255,255,255,0.88)] text-[#334155] hover:border-[rgba(37,99,235,0.36)] hover:bg-[rgba(239,246,255,0.92)]',
+                  : 'border-[rgba(15,23,42,0.12)] bg-[rgba(248,249,251,0.9)] text-[#334155] hover:border-[rgba(37,99,235,0.36)] hover:bg-[rgba(235,241,249,0.94)]',
                 index === currentIndex
                   ? settingsStore.isDark
                     ? 'border-[rgba(96,165,250,0.7)] bg-[rgba(37,99,235,0.18)] text-white'

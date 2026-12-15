@@ -6,15 +6,15 @@
   isolation: isolate;
   line-height: 1.5;
   font-family: system-ui, sans-serif;
-  color: #0f172a;
+  color: #1e293b;
   --desktop-topbar-height: 40px;
   --desktop-window-edge-gap: 16px;
   --desktop-dock-edge-gap: 2px;
   --desktop-dock-size: 74px;
-  --webos-overlay-bg: rgb(255 255 255 / 96%);
-  --webos-overlay-border: rgb(148 163 184 / 24%);
-  --webos-control-bg: rgb(148 163 184 / 12%);
-  --webos-control-hover: rgb(148 163 184 / 22%);
+  --webos-overlay-bg: rgb(247 248 250 / 96%);
+  --webos-overlay-border: rgb(15 23 42 / 12%);
+  --webos-control-bg: rgb(15 23 42 / 6%);
+  --webos-control-hover: rgb(15 23 42 / 12%);
   --webos-danger-color: #dc2626;
 }
 .webos-root[data-theme='dark'] {
@@ -56,7 +56,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
-  background: rgb(255 255 255 / 58%);
+  background: rgb(242 244 247 / 68%);
   backdrop-filter: blur(16px);
 }
 .webos-root[data-theme='dark'] .webos-topbar {
@@ -133,7 +133,7 @@
 .webos-root .webos-widget-body {
   padding: 12px;
   border-radius: var(--app-radius-card);
-  background: rgb(255 255 255 / 75%);
+  background: rgb(248 249 251 / 82%);
   backdrop-filter: blur(16px);
 }
 .webos-root[data-theme='dark'] .webos-widget-body {

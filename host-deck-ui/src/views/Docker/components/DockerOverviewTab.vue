@@ -203,7 +203,7 @@ const resourceItems = computed(() => [
 <style scoped>
 .docker-overview {
   --ov-border: rgba(148, 163, 184, 0.2);
-  --ov-surface: rgba(255, 255, 255, 0.72);
+  --ov-surface: rgba(248, 249, 251, 0.82);
   --ov-header: rgba(148, 163, 184, 0.06);
   --ov-muted: #64748b;
   --ov-state: #15803d;

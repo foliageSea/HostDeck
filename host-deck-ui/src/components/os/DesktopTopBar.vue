@@ -177,7 +177,7 @@ function disconnect() {
     :class="[
       settingsStore.isDark
         ? 'border-[rgba(148,163,184,0.16)] bg-[rgba(15,23,42,0.45)] text-[#e2e8f0]'
-        : 'border-[rgba(148,163,184,0.22)] bg-[rgba(255,255,255,0.58)] text-[#1e293b]',
+        : 'border-[rgba(15,23,42,0.1)] bg-[rgba(242,244,247,0.72)] text-[#1e293b]',
     ]"
   >
     <div class="flex min-w-0 items-center gap-[8px]">

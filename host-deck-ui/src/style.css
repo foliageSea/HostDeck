@@ -41,6 +41,15 @@
   color-scheme: dark;
   color: #e5e7eb;
   background: #020617;
+  --app-surface-canvas: #020617;
+  --app-surface-window: #000000;
+  --app-surface-window-glass: rgba(0, 0, 0, 0.62);
+  --app-surface-subtle: #000000;
+  --app-surface-elevated: #0f172a;
+  --app-surface-card: rgba(15, 23, 42, 0.72);
+  --app-border-subtle: rgba(148, 163, 184, 0.16);
+  --app-text-primary: #e5e7eb;
+  --app-text-secondary: #94a3b8;
   --app-scrollbar-thumb: rgba(255, 255, 255, 0.2);
   --app-scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
   --brand-logo-tile: #0f172a;
@@ -50,10 +59,19 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  color: #0f172a;
-  background: #e2e8f0;
-  --app-scrollbar-thumb: rgba(0, 0, 0, 0.25);
-  --app-scrollbar-thumb-hover: rgba(0, 0, 0, 0.4);
+  color: #1e293b;
+  background: #d8e0e8;
+  --app-surface-canvas: #d8e0e8;
+  --app-surface-window: #f2f4f7;
+  --app-surface-window-glass: rgba(242, 244, 247, 0.8);
+  --app-surface-subtle: #e9edf2;
+  --app-surface-elevated: #f8f9fb;
+  --app-surface-card: rgba(248, 249, 251, 0.84);
+  --app-border-subtle: rgba(15, 23, 42, 0.1);
+  --app-text-primary: #1e293b;
+  --app-text-secondary: #526071;
+  --app-scrollbar-thumb: rgba(15, 23, 42, 0.22);
+  --app-scrollbar-thumb-hover: rgba(15, 23, 42, 0.36);
 }
 
 * {
@@ -181,8 +199,8 @@ body {
 
 :root[data-theme='light'] body {
   background:
-    radial-gradient(circle at top, rgba(59, 130, 246, 0.14), transparent 32%),
-    linear-gradient(180deg, #eff6ff 0%, #e2e8f0 100%);
+    radial-gradient(circle at top, rgba(59, 130, 246, 0.08), transparent 34%),
+    linear-gradient(180deg, #e2e8f0 0%, #d5dde6 100%);
 }
 
 :root[data-theme='dark'] {
@@ -192,9 +210,9 @@ body {
 }
 
 :root[data-theme='light'] {
-  --wallpaper-glow-a: rgba(13, 148, 136, 0.14);
-  --wallpaper-glow-b: rgba(244, 63, 94, 0.09);
-  --wallpaper-grid: rgba(71, 85, 105, 0.12);
+  --wallpaper-glow-a: rgba(13, 148, 136, 0.09);
+  --wallpaper-glow-b: rgba(244, 63, 94, 0.06);
+  --wallpaper-grid: rgba(71, 85, 105, 0.09);
 }
 
 .default-wallpaper-motion {

@@ -145,7 +145,7 @@ async function openCurrentDirectory() {
     :class="[
       settingsStore.isDark
         ? 'bg-[radial-gradient(circle_at_top,rgba(15,23,42,0.55),#020617_72%)]'
-        : 'bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.82),#f8fafc_72%)]',
+        : 'bg-[radial-gradient(circle_at_top,rgba(248,249,251,0.86),#eef1f5_72%)]',
     ]"
     @mousedown="showCopyButton = false"
     @mouseup="openCopyButton"
@@ -163,7 +163,7 @@ async function openCurrentDirectory() {
           v-if="initializing"
           class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[10px] rounded-[inherit] text-[13px]"
           :class="
-            settingsStore.isDark ? 'bg-[#050816] text-slate-400' : 'bg-[#f8fafc] text-slate-500'
+            settingsStore.isDark ? 'bg-[#050816] text-slate-400' : 'bg-[#eef1f5] text-slate-500'
           "
         >
           <NSpin size="small" />
@@ -174,7 +174,7 @@ async function openCurrentDirectory() {
 
     <div
       class="app-radius-card flex shrink-0 items-center justify-end gap-[8px] border px-[12px] py-[8px] mx-[12px] mb-[12px]"
-      :class="settingsStore.isDark ? 'bg-[#050816]' : 'bg-[#f8fafc]'"
+      :class="settingsStore.isDark ? 'bg-[#050816]' : 'bg-[#eef1f5]'"
     >
       <div
         class="terminal-actions-card flex items-center gap-[8px] rounded-[999px] px-[14px] py-[4px] backdrop-blur-[8px]"

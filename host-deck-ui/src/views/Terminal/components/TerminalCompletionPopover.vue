@@ -58,7 +58,7 @@ watch(
       :class="
         dark
           ? 'border-[rgba(100,116,139,0.28)] bg-[rgba(8,15,31,0.97)] text-slate-100'
-          : 'border-[rgba(148,163,184,0.35)] bg-[rgba(255,255,255,0.97)] text-slate-800'
+          : 'border-[rgba(15,23,42,0.14)] bg-[rgba(247,248,250,0.97)] text-slate-800'
       "
       :style="anchorStyle"
       role="listbox"

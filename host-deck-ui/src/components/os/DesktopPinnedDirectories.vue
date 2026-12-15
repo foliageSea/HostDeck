@@ -803,12 +803,12 @@ onUnmounted(() => {
             item.type === 'port-link'
               ? settingsStore.isDark
                 ? 'bg-[rgba(30,41,59,0.72)]'
-                : 'bg-[rgba(255,255,255,0.58)]'
+                : 'bg-[rgba(242,244,247,0.7)]'
               : 'bg-transparent',
             isDirectorySelected(item.id)
               ? settingsStore.isDark
                 ? 'scale-[1.04] bg-[rgba(51,65,85,0.82)]'
-                : 'scale-[1.04] bg-[rgba(255,255,255,0.78)]'
+                : 'scale-[1.04] bg-[rgba(248,249,251,0.86)]'
               : '',
           ]"
         >

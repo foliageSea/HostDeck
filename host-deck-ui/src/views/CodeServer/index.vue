@@ -1097,9 +1097,9 @@ watch(
 <style scoped>
 .code-server-view {
   --cs-border: rgba(148, 163, 184, 0.22);
-  --cs-surface: rgba(255, 255, 255, 0.72);
-  --cs-frame-bg: #ffffff;
-  --cs-loading-bg: #f8fafc;
+  --cs-surface: rgba(248, 249, 251, 0.82);
+  --cs-frame-bg: #f2f4f7;
+  --cs-loading-bg: #eef1f5;
   --cs-surface-soft: rgba(148, 163, 184, 0.08);
   --cs-text: #1e293b;
   --cs-muted: #64748b;

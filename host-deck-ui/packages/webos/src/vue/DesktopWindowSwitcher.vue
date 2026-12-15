@@ -87,7 +87,7 @@ onMounted(() => {
       :class="[
         settingsStore.isDark
           ? 'border border-[rgba(148,163,184,0.18)] bg-[rgba(15,23,42,0.72)] shadow-[0_28px_80px_rgba(2,6,23,0.4)]'
-          : 'border border-[rgba(148,163,184,0.22)] bg-[rgba(255,255,255,0.82)] shadow-[0_28px_80px_rgba(148,163,184,0.24)]',
+          : 'border border-[rgba(15,23,42,0.12)] bg-[rgba(244,246,249,0.9)] shadow-[0_28px_80px_rgba(15,23,42,0.18)]',
       ]"
     >
       <div
@@ -132,7 +132,7 @@ onMounted(() => {
             :class="
               settingsStore.isDark
                 ? 'bg-[rgba(15,23,42,0.78)] text-[rgba(226,232,240,0.88)]'
-                : 'bg-[rgba(255,255,255,0.86)] text-[rgba(15,23,42,0.78)]'
+                : 'bg-[rgba(242,244,247,0.9)] text-[rgba(15,23,42,0.78)]'
             "
             :title="`关闭${window.title}`"
             :aria-label="`关闭${window.title}`"

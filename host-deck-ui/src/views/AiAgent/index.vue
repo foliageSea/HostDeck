@@ -1527,9 +1527,9 @@ let resizeObserver: ResizeObserver | undefined
 .ai-agent-root {
   --agent-bg: transparent;
   --agent-sidebar-bg: transparent;
-  --agent-elevated: #ffffff;
-  --agent-tool-bg: rgba(241, 245, 249, 0.75);
-  --agent-code-bg: #f8fafc;
+  --agent-elevated: #f8f9fb;
+  --agent-tool-bg: rgba(233, 237, 242, 0.78);
+  --agent-code-bg: #ebeef3;
   --agent-code-toolbar-bg: rgba(37, 99, 235, 0.08);
   --agent-code-toolbar-text: #1d4ed8;
   --agent-code-text: #1e293b;

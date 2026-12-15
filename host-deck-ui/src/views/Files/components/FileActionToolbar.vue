@@ -108,7 +108,7 @@ function handleViewModeSelect(key: string | number) {
     :class="
       settingsStore.isDark
         ? 'border-[rgba(255,255,255,0.07)] bg-transparent'
-        : 'border-[rgba(15,23,42,0.07)] bg-white/80'
+        : 'border-[rgba(15,23,42,0.08)] bg-[rgba(237,240,245,0.88)]'
     "
   >
     <!-- 左侧：文件操作组 -->

@@ -63,8 +63,8 @@ function buildTerminalTheme(isDark: boolean) {
   }
 
   return {
-    background: '#f8fafc',
-    black: '#0f172a',
+    background: '#eef1f5',
+    black: '#1e293b',
     blue: '#2563eb',
     brightBlack: '#64748b',
     brightBlue: '#1d4ed8',

@@ -119,7 +119,7 @@ describe('DesktopWidgets', () => {
     const wrapper = mountWidgets()
     const surface = wrapper.get('.desktop-widget-surface')
 
-    expect(surface.classes()).toContain('bg-white')
+    expect(surface.classes()).toContain('bg-[var(--app-surface-elevated,#f8f9fb)]')
     expect(surface.classes()).not.toContain('backdrop-blur-[18px]')
     expect(surface.attributes('style') ?? '').not.toContain('backdrop-filter')
   })

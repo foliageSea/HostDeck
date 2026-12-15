@@ -66,7 +66,7 @@ describe('DesktopWindow', () => {
     await nextTick()
     const windowRoot = wrapper.get('section')
     expect(windowRoot.classes()).toContain('backdrop-blur-[22px]')
-    expect(windowRoot.classes()).toContain('[backdrop-filter:blur(22px)_saturate(135%)]')
+    expect(windowRoot.classes()).toContain('[backdrop-filter:blur(22px)_saturate(115%)]')
     expect(wrapper.get('[data-window-title-bar]').classes()).toContain('bg-transparent')
     expect(wrapper.get('[data-window-body]').classes()).toContain('bg-transparent')
     expect(wrapper.get('[data-window-title-bar]').classes()).not.toContain('backdrop-blur-[18px]')
@@ -75,9 +75,13 @@ describe('DesktopWindow', () => {
     settingsStore.setWindowBlur(false)
     await nextTick()
     expect(windowRoot.classes()).not.toContain('backdrop-blur-[22px]')
-    expect(windowRoot.classes()).not.toContain('[backdrop-filter:blur(22px)_saturate(135%)]')
-    expect(wrapper.get('[data-window-title-bar]').classes()).toContain('bg-white')
-    expect(wrapper.get('[data-window-body]').classes()).toContain('bg-white')
+    expect(windowRoot.classes()).not.toContain('[backdrop-filter:blur(22px)_saturate(115%)]')
+    expect(wrapper.get('[data-window-title-bar]').classes()).toContain(
+      'bg-[var(--app-surface-subtle,#e9edf2)]',
+    )
+    expect(wrapper.get('[data-window-body]').classes()).toContain(
+      'bg-[var(--app-surface-window,#f2f4f7)]',
+    )
   })
 
   it('adds a border to floating windows only in dark mode', async () => {
