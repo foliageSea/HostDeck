@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, watch } from 'vue'
-import { LocateFixed } from '@lucide/vue'
-import { TextCollapse24Regular } from '@vicons/fluent'
 import { type TreeInst, type TreeOption } from 'naive-ui'
 import { filesApi } from '@/api/files'
 import { resolve } from '@/utils/path'
@@ -222,6 +220,12 @@ watch(
     void syncCurrentPath(path)
   },
 )
+
+defineExpose({
+  canCollapseToFirstLevel,
+  collapseToFirstLevel,
+  locateCurrentPath,
+})
 </script>
 
 <template>
@@ -229,44 +233,6 @@ watch(
     <NAlert v-if="loadingError" type="error" :show-icon="false" class="mb-[8px]">
       {{ loadingError }}
     </NAlert>
-    <div class="flex h-[28px] shrink-0 items-center justify-end gap-[2px] pr-[14px]">
-      <NTooltip>
-        <template #trigger>
-          <NButton
-            quaternary
-            size="tiny"
-            aria-label="定位到当前目录"
-            :disabled="!connectionId"
-            @click="locateCurrentPath"
-          >
-            <template #icon>
-              <NIcon>
-                <LocateFixed />
-              </NIcon>
-            </template>
-          </NButton>
-        </template>
-        定位到当前目录
-      </NTooltip>
-      <NTooltip>
-        <template #trigger>
-          <NButton
-            quaternary
-            size="tiny"
-            aria-label="收起一级目录以下的目录"
-            :disabled="!canCollapseToFirstLevel"
-            @click="collapseToFirstLevel"
-          >
-            <template #icon>
-              <NIcon>
-                <TextCollapse24Regular />
-              </NIcon>
-            </template>
-          </NButton>
-        </template>
-        收起一级目录以下的目录
-      </NTooltip>
-    </div>
     <NTree
       ref="treeRef"
       block-line

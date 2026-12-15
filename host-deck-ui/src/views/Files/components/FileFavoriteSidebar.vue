@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { LocateFixed } from '@lucide/vue'
 import {
   ChevronDown,
   ChevronRight,
@@ -8,6 +9,7 @@ import {
   Home,
   Pin,
 } from '@vicons/carbon'
+import { TextCollapse24Regular } from '@vicons/fluent'
 import { useSettingsStore } from '@/stores/settings'
 import { basename } from '@/utils/path'
 import FileDirectoryTree from './FileDirectoryTree.vue'
@@ -34,11 +36,16 @@ const MAX_WIDTH = 480
 const settingsStore = useSettingsStore()
 const favoritesExpanded = ref(true)
 const treeExpanded = ref(true)
+const directoryTreeRef = ref<InstanceType<typeof FileDirectoryTree> | null>(null)
 const isResizing = ref(false)
 let resizeStartClientX = 0
 let resizeStartWidth = 0
 let previousBodyCursor = ''
 let previousBodyUserSelect = ''
+
+const canCollapseDirectoryTree = computed(() =>
+  Boolean(directoryTreeRef.value?.canCollapseToFirstLevel),
+)
 
 const normalizedWidth = computed(() => {
   const width = Number.isFinite(props.width) ? props.width : 236
@@ -250,28 +257,70 @@ onBeforeUnmount(stopResize)
 
       <!-- 目录树分组 (Filesystem) -->
       <div class="flex min-h-0 flex-1 flex-col px-[8px] pb-[8px] pt-[2px]">
-        <button
-          type="button"
-          class="btn-reset flex h-[28px] shrink-0 items-center gap-[6px] rounded-[6px] px-[6px] text-left text-[11.5px] font-600 transition-colors"
-          :class="
-            settingsStore.isDark
-              ? 'text-[rgba(148,163,184,0.92)] hover:bg-[rgba(255,255,255,0.045)] hover:text-[rgba(226,232,240,0.95)]'
-              : 'text-[rgba(100,116,139,0.94)] hover:bg-[rgba(15,23,42,0.045)] hover:text-[#0f172a]'
-          "
-          @click="treeExpanded = !treeExpanded"
-        >
-          <NIcon :size="12" class="shrink-0 opacity-75">
-            <ChevronDown v-if="treeExpanded" />
-            <ChevronRight v-else />
-          </NIcon>
-          <NIcon :size="13" class="shrink-0 text-sky-400">
-            <Folder />
-          </NIcon>
-          <span class="flex-1 truncate-line">目录树</span>
-        </button>
+        <div class="flex h-[28px] shrink-0 items-center gap-[4px]">
+          <button
+            type="button"
+            class="btn-reset flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-[6px] px-[6px] text-left text-[11.5px] font-600 transition-colors"
+            :class="
+              settingsStore.isDark
+                ? 'text-[rgba(148,163,184,0.92)] hover:bg-[rgba(255,255,255,0.045)] hover:text-[rgba(226,232,240,0.95)]'
+                : 'text-[rgba(100,116,139,0.94)] hover:bg-[rgba(15,23,42,0.045)] hover:text-[#0f172a]'
+            "
+            @click="treeExpanded = !treeExpanded"
+          >
+            <NIcon :size="12" class="shrink-0 opacity-75">
+              <ChevronDown v-if="treeExpanded" />
+              <ChevronRight v-else />
+            </NIcon>
+            <NIcon :size="13" class="shrink-0 text-sky-400">
+              <Folder />
+            </NIcon>
+            <span class="min-w-0 flex-1 truncate-line">目录树</span>
+          </button>
+
+          <div v-if="treeExpanded" class="flex shrink-0 items-center gap-[2px] pr-[2px]">
+            <NTooltip>
+              <template #trigger>
+                <NButton
+                  quaternary
+                  size="tiny"
+                  aria-label="定位到当前目录"
+                  :disabled="!connectionId"
+                  @click="directoryTreeRef?.locateCurrentPath()"
+                >
+                  <template #icon>
+                    <NIcon>
+                      <LocateFixed />
+                    </NIcon>
+                  </template>
+                </NButton>
+              </template>
+              定位到当前目录
+            </NTooltip>
+            <NTooltip>
+              <template #trigger>
+                <NButton
+                  quaternary
+                  size="tiny"
+                  aria-label="收起一级目录以下的目录"
+                  :disabled="!canCollapseDirectoryTree"
+                  @click="directoryTreeRef?.collapseToFirstLevel()"
+                >
+                  <template #icon>
+                    <NIcon>
+                      <TextCollapse24Regular />
+                    </NIcon>
+                  </template>
+                </NButton>
+              </template>
+              收起一级目录以下的目录
+            </NTooltip>
+          </div>
+        </div>
 
         <div v-if="treeExpanded" class="mt-[2px] min-h-0 flex-1">
           <FileDirectoryTree
+            ref="directoryTreeRef"
             :connection-id="connectionId"
             :current-path="currentPath"
             @navigate="emit('navigate', $event)"

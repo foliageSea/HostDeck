@@ -161,10 +161,13 @@ describe('FileDirectoryTree', () => {
     await flushPromises()
 
     expect(getTree(wrapper).props('expandedKeys')).toEqual(['/', '/var', '/var/log'])
+    expect(wrapper.vm.canCollapseToFirstLevel).toBe(true)
 
-    await wrapper.get('[aria-label="收起一级目录以下的目录"]').trigger('click')
+    wrapper.vm.collapseToFirstLevel()
+    await flushPromises()
 
     expect(getTree(wrapper).props('expandedKeys')).toEqual(['/'])
+    expect(wrapper.vm.canCollapseToFirstLevel).toBe(false)
   })
 
   it('expands and scrolls back to the current directory with one click', async () => {
@@ -188,10 +191,11 @@ describe('FileDirectoryTree', () => {
     )
     vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 220, 100, 32))
 
-    await wrapper.get('[aria-label="收起一级目录以下的目录"]').trigger('click')
+    wrapper.vm.collapseToFirstLevel()
+    await flushPromises()
     expect(getTree(wrapper).props('expandedKeys')).toEqual(['/'])
 
-    await wrapper.get('[aria-label="定位到当前目录"]').trigger('click')
+    await wrapper.vm.locateCurrentPath()
     await flushPromises()
 
     expect(getTree(wrapper).props('expandedKeys')).toEqual(['/', '/var', '/var/log'])
