@@ -48,6 +48,21 @@ watch(
   },
 )
 
+watch(
+  () => sshStore.connectionId,
+  (nextConnectionId, prevConnectionId) => {
+    if (!nextConnectionId || !prevConnectionId || nextConnectionId === prevConnectionId) {
+      return
+    }
+
+    for (const desktopWindow of desktopStore.windows) {
+      if (desktopWindow.props?.connectionId === prevConnectionId) {
+        desktopStore.updateWindowProps(desktopWindow.id, { connectionId: nextConnectionId })
+      }
+    }
+  },
+)
+
 function handleConnectionStart(target: { endpoint: string; serverName: string }) {
   window.clearTimeout(desktopTransitionTimer)
   desktopTransitionTimer = undefined

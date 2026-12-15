@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:test/test.dart';
 import 'package:host_deck/server/core/ssh/ssh_service.dart';
+import 'package:host_deck/server/features/system/session_status_ws_handler.dart';
 
 void main() {
   test(
@@ -267,7 +270,167 @@ void main() {
     expect(client.closeCount, 1);
     expect(notificationCount, 1);
     expect(service.getRuntimeSnapshot()['totalClients'], 0);
+    final info = service.getDisconnectInfo(connectionId);
+    expect(info, isNotNull);
+    expect(info!.reason, SshDisconnectReason.manual);
+    expect(info.isExpected, isTrue);
   });
+
+  test('records clientError with detail when client.done fails', () async {
+    final client = _FakeSshClient();
+    final service = _serviceWithClient(client);
+    final disconnected = Completer<String>();
+    service.addDisconnectListener(disconnected.complete);
+
+    final connectionId = await service.connect(
+      host: 'example.com',
+      port: 22,
+      username: 'user',
+    );
+
+    client.failDone(StateError('rekey failed'));
+    await disconnected.future.timeout(const Duration(seconds: 2));
+
+    final info = service.getDisconnectInfo(connectionId);
+    expect(info, isNotNull);
+    expect(info!.reason, SshDisconnectReason.clientError);
+    expect(info.detail, contains('rekey failed'));
+    expect(info.isExpected, isFalse);
+  });
+
+  test(
+    'records socketError when transport stream errors before client.done',
+    () async {
+      final socket = _StreamSshSocket();
+      late _FakeSshClient client;
+      client = _FakeSshClient();
+      final service = SshService(
+        socketConnector: (_, _) async => socket,
+        clientFactory:
+            (trackedSocket, {required username, password, privateKey}) {
+              trackedSocket.stream.listen(
+                (_) {},
+                onError: (_) => client.completeDone(),
+                onDone: client.completeDone,
+              );
+              return client;
+            },
+      );
+      final disconnected = Completer<String>();
+      service.addDisconnectListener(disconnected.complete);
+
+      final connectionId = await service.connect(
+        host: 'example.com',
+        port: 22,
+        username: 'user',
+      );
+
+      socket.controller.addError(
+        const SocketException('Connection reset by peer'),
+      );
+      await disconnected.future.timeout(const Duration(seconds: 2));
+
+      final info = service.getDisconnectInfo(connectionId);
+      expect(info, isNotNull);
+      expect(info!.reason, SshDisconnectReason.socketError);
+      expect(info.detail, contains('Connection reset by peer'));
+    },
+  );
+
+  test('prefers clientError detail over generic socketClosed EOF', () async {
+    final socket = _StreamSshSocket();
+    final client = _FakeSshClient();
+    final service = SshService(
+      socketConnector: (_, _) async => socket,
+      clientFactory:
+          (trackedSocket, {required username, password, privateKey}) {
+            trackedSocket.stream.listen(
+              (_) {},
+              onDone: () =>
+                  client.failDone(StateError('unexpected EOF during kex')),
+            );
+            return client;
+          },
+    );
+    final disconnected = Completer<String>();
+    service.addDisconnectListener(disconnected.complete);
+
+    final connectionId = await service.connect(
+      host: 'example.com',
+      port: 22,
+      username: 'user',
+    );
+
+    await socket.controller.close();
+    await disconnected.future.timeout(const Duration(seconds: 2));
+
+    final info = service.getDisconnectInfo(connectionId);
+    expect(info, isNotNull);
+    expect(info!.reason, SshDisconnectReason.clientError);
+    expect(info.detail, contains('unexpected EOF during kex'));
+  });
+
+  test(
+    'SessionStatusWsHandler sends disconnect reason on live drop and late reconnect',
+    () async {
+      final client = _FakeSshClient();
+      final service = _serviceWithClient(client);
+      final handler = SessionStatusWsHandler(service).handler;
+      final server = await shelf_io.serve(
+        handler,
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(server.close);
+
+      final connectionId = await service.connect(
+        host: 'example.com',
+        port: 22,
+        username: 'user',
+      );
+
+      final ws = await WebSocket.connect(
+        'ws://127.0.0.1:${server.port}/api/ws/session?connectionId=$connectionId',
+      );
+      final firstMessage = Completer<Map<String, dynamic>>();
+      final wsDone = Completer<void>();
+      ws.listen((event) {
+        if (event is String && !firstMessage.isCompleted) {
+          firstMessage.complete(jsonDecode(event) as Map<String, dynamic>);
+        }
+      }, onDone: wsDone.complete);
+
+      client.failDone(StateError('transport broken'));
+      final payload = await firstMessage.future.timeout(
+        const Duration(seconds: 2),
+      );
+      await wsDone.future.timeout(const Duration(seconds: 2));
+      expect(ws.closeCode, 4011);
+      expect(payload['status'], 'disconnected');
+      expect(payload['reason'], 'clientError');
+      expect(payload['detail'], contains('transport broken'));
+
+      // Reconnecting status WS after disconnect still receives the recorded reason before 4004.
+      final lateWs = await WebSocket.connect(
+        'ws://127.0.0.1:${server.port}/api/ws/session?connectionId=$connectionId',
+      );
+      final lateMessage = Completer<Map<String, dynamic>>();
+      final lateDone = Completer<void>();
+      lateWs.listen((event) {
+        if (event is String && !lateMessage.isCompleted) {
+          lateMessage.complete(jsonDecode(event) as Map<String, dynamic>);
+        }
+      }, onDone: lateDone.complete);
+
+      final latePayload = await lateMessage.future.timeout(
+        const Duration(seconds: 2),
+      );
+      await lateDone.future.timeout(const Duration(seconds: 2));
+      expect(latePayload['status'], 'disconnected');
+      expect(latePayload['reason'], 'clientError');
+      expect(lateWs.closeCode, 4004);
+    },
+  );
 }
 
 SshService _serviceWithClient(_FakeSshClient client) {
@@ -322,8 +485,39 @@ class _FakeSshClient implements SSHClient {
   Future<void> close() async {
     closeCount++;
     _isClosed = true;
+    completeDone();
+  }
+
+  void completeDone() {
+    _isClosed = true;
     if (!_done.isCompleted) {
       _done.complete();
+    }
+  }
+
+  void failDone(Object error) {
+    _isClosed = true;
+    if (!_done.isCompleted) {
+      _done.completeError(error);
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StreamSshSocket implements SSHSocket {
+  final controller = StreamController<Uint8List>();
+  int destroyCount = 0;
+
+  @override
+  Stream<Uint8List> get stream => controller.stream;
+
+  @override
+  void destroy() {
+    destroyCount++;
+    if (!controller.isClosed) {
+      unawaited(controller.close());
     }
   }
 

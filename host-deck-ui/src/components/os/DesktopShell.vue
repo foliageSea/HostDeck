@@ -9,6 +9,7 @@ import { useDesktopWidgetStore } from '@/stores/desktop-widget'
 import type { AppIconKey } from '@/types/desktop'
 import DesktopTopBar from './DesktopTopBar.vue'
 import DesktopPinnedDirectories from './DesktopPinnedDirectories.vue'
+import SshReconnectBanner from './SshReconnectBanner.vue'
 import DesktopWidgets from '@/components/widgets/DesktopWidgets.vue'
 
 const emit = defineEmits<{ ready: [] }>()
@@ -51,6 +52,7 @@ const videoWallpaperUrl = computed(() => {
   >
     <template #topbar><DesktopTopBar /></template>
     <template #desktop="{ showContextMenu }">
+      <SshReconnectBanner />
       <DesktopPinnedDirectories
         @blank-context-menu="showContextMenu"
         @grid-occupancy-change="shortcutGridCells = $event"

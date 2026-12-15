@@ -115,6 +115,8 @@ export function useTerminalSession(props: TerminalProps) {
   } | null = null
   let ownedSessionId: string | null = null
   let initializedCwd = false
+  let isUnmounted = false
+  let isReconnectingTerminal = false
   let startupCommandTimer: number | null = null
   let openIframeTimer: number | null = null
 
@@ -307,21 +309,47 @@ export function useTerminalSession(props: TerminalProps) {
     return response.sessionId
   }
 
-  function bindSocket(sessionId: string) {
-    socket = new WebSocket(buildTerminalSocketUrl(sessionId))
+  function bindSocket(sessionId: string, options: { isReconnect?: boolean } = {}) {
+    const isReconnect = options.isReconnect ?? false
+    if (socket) {
+      socket.onopen = null
+      socket.onmessage = null
+      socket.onclose = null
+      socket.onerror = null
+    }
+    terminalDataHandler?.dispose()
+    terminalDataHandler = null
 
-    socket.onopen = () => {
+    const currentSocket = new WebSocket(buildTerminalSocketUrl(sessionId))
+    socket = currentSocket
+
+    currentSocket.onopen = () => {
+      if (socket !== currentSocket) {
+        return
+      }
+
       fitTerminal()
       terminalRef.value?.focus()
 
+      if (isReconnect) {
+        const restoreDir = trackedCwd || props.cwd
+        if (restoreDir) {
+          currentSocket.send(`cd ${shellQuotePosix(restoreDir)}\r`)
+        }
+        if (ownedSessionId) {
+          currentSocket.send(`${buildCwdHookCommand()}\r`)
+        }
+        return
+      }
+
       if (!initializedCwd && props.cwd) {
         initializedCwd = true
-        socket?.send(`cd ${shellQuotePosix(props.cwd)}\r`)
+        currentSocket.send(`cd ${shellQuotePosix(props.cwd)}\r`)
       }
 
       if (ownedSessionId) {
-        socket?.send(`${buildCwdHookCommand()}\r`)
-        socket?.send(`${buildInitFinishCommand()}\r`)
+        currentSocket.send(`${buildCwdHookCommand()}\r`)
+        currentSocket.send(`${buildInitFinishCommand()}\r`)
         // 收不到完成信号（非 bash/zsh 等）时兜底，避免遮罩常驻
         finishInitializing(INIT_TIMEOUT_MS)
       } else {
@@ -331,7 +359,10 @@ export function useTerminalSession(props: TerminalProps) {
       if (props.startupCommand) {
         startupCommandTimer = window.setTimeout(() => {
           startupCommandTimer = null
-          socket?.send(`${props.startupCommand}\r`)
+          if (socket !== currentSocket || currentSocket.readyState !== WebSocket.OPEN) {
+            return
+          }
+          currentSocket.send(`${props.startupCommand}\r`)
 
           if (props.openIframeUrl) {
             openIframeTimer = window.setTimeout(() => {
@@ -350,20 +381,32 @@ export function useTerminalSession(props: TerminalProps) {
       }
     }
 
-    socket.onmessage = (event) => {
+    currentSocket.onmessage = (event) => {
+      if (socket !== currentSocket) {
+        return
+      }
+
       const data = typeof event.data === 'string' ? event.data : ''
       completion.handleOutput(data)
       terminalRef.value?.write(data)
     }
 
-    socket.onclose = () => {
+    currentSocket.onclose = () => {
+      if (socket !== currentSocket) {
+        return
+      }
+
       finishInitializing()
       completion.reset()
       clearPendingCwdRequest(new Error('终端连接已关闭。'))
       terminalRef.value?.write('\r\n连接已关闭。\r\n')
     }
 
-    socket.onerror = (error) => {
+    currentSocket.onerror = (error) => {
+      if (socket !== currentSocket) {
+        return
+      }
+
       finishInitializing()
       completion.close()
       console.error('Terminal socket error', error)
@@ -515,6 +558,42 @@ export function useTerminalSession(props: TerminalProps) {
     },
   )
 
+  watch(
+    () => sshStore.reconnectGeneration,
+    async () => {
+      if (props.sessionId || isUnmounted || isReconnectingTerminal || !terminalRef.value) {
+        return
+      }
+
+      await nextTick()
+      if (isUnmounted || !sshStore.connectionId) {
+        return
+      }
+      if (props.connectionId && props.connectionId !== sshStore.connectionId) {
+        return
+      }
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        return
+      }
+
+      isReconnectingTerminal = true
+      terminalRef.value.write('\r\n\x1b[32m[SSH 已重连，正在恢复终端会话...]\x1b[0m\r\n')
+      try {
+        const sessionId = await resolveTerminalSession()
+        if (isUnmounted) {
+          void terminalApi.deleteSession(sessionId).catch(() => undefined)
+          return
+        }
+        bindSocket(sessionId, { isReconnect: true })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '恢复终端会话失败。'
+        terminalRef.value?.write(`\r\n错误：${message}\r\n`)
+      } finally {
+        isReconnectingTerminal = false
+      }
+    },
+  )
+
   onMounted(async () => {
     if (!sshStore.isConnected || !terminalContainer.value) {
       initializing.value = false
@@ -553,6 +632,7 @@ export function useTerminalSession(props: TerminalProps) {
   })
 
   onBeforeUnmount(async () => {
+    isUnmounted = true
     const sessionIdToClose =
       ownedSessionId ?? (props.closeSessionOnUnmount ? (props.sessionId ?? null) : null)
 

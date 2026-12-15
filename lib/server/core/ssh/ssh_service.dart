@@ -70,6 +70,35 @@ enum SshSessionPurpose {
   codeServer,
 }
 
+enum SshDisconnectReason {
+  manual,
+  idleTimeout,
+  socketSilence,
+  socketError,
+  socketClosed,
+  clientError,
+  clientClosed,
+  disposed,
+}
+
+class SshDisconnectInfo {
+  final String connectionId;
+  final SshDisconnectReason reason;
+  final String? detail;
+  final DateTime disconnectedAt;
+
+  const SshDisconnectInfo({
+    required this.connectionId,
+    required this.reason,
+    this.detail,
+    required this.disconnectedAt,
+  });
+
+  bool get isExpected =>
+      reason == SshDisconnectReason.manual ||
+      reason == SshDisconnectReason.disposed;
+}
+
 class SshConnectionMetadata {
   final String host;
   final int port;
@@ -114,6 +143,8 @@ class SshService {
 
   static const _supervisionInterval = Duration(seconds: 15);
   static const _socketSilenceCheckInterval = Duration(seconds: 30);
+  static const _recentDisconnectRetention = Duration(minutes: 10);
+  static const _maxRecentDisconnects = 64;
 
   final Map<String, SshSession> _sessions = {};
   final Map<String, Set<SshSessionPurpose>> _sessionPurposes = {};
@@ -125,8 +156,12 @@ class SshService {
   _disconnectListeners = [];
   final Map<String, int> _pendingSessionCreations = {};
   final Map<String, Set<String>> _channelLeases = {};
+  final Map<String, DateTime> _connectedAt = {};
   final Map<String, DateTime> _lastActivityAt = {};
   final Map<String, DateTime> _lastSocketDataAt = {};
+  final Map<String, ({SshDisconnectReason reason, String? detail})>
+  _pendingDisconnectReasons = {};
+  final Map<String, SshDisconnectInfo> _recentDisconnects = {};
   Timer? _idleReaperTimer;
   Timer? _socketSilenceTimer;
   final SshSocketConnector? _socketConnector;
@@ -193,6 +228,26 @@ class SshService {
             _lastSocketDataAt[connectionId] = DateTime.now();
           }
         },
+        onError: (error) {
+          final connectionId = trackedConnectionId;
+          if (connectionId != null) {
+            _recordPendingDisconnectReason(
+              connectionId,
+              SshDisconnectReason.socketError,
+              detail: error.toString(),
+            );
+          }
+        },
+        onDone: () {
+          final connectionId = trackedConnectionId;
+          if (connectionId != null) {
+            _recordPendingDisconnectReason(
+              connectionId,
+              SshDisconnectReason.socketClosed,
+              detail: 'remote closed TCP stream',
+            );
+          }
+        },
       );
       client = _clientFactory(
         trackedSocket,
@@ -212,6 +267,7 @@ class SshService {
       attempt.connectionId = connectionId;
       attempt.onCancel = null;
       trackedConnectionId = connectionId;
+      final connectedAt = DateTime.now();
       _clients[connectionId] = client;
       _connectionServerIds[connectionId] = serverId;
       _connectionMetadata[connectionId] = SshConnectionMetadata(
@@ -223,21 +279,28 @@ class SshService {
       _operationLimiters[connectionId] = SshOperationLimiter(
         maxConcurrentOperations: maxConcurrentOperations,
       );
-      _lastActivityAt[connectionId] = DateTime.now();
-      _lastSocketDataAt[connectionId] = DateTime.now();
+      _connectedAt[connectionId] = connectedAt;
+      _lastActivityAt[connectionId] = connectedAt;
+      _lastSocketDataAt[connectionId] = connectedAt;
       _startSupervision();
 
-      // Handle unexpected disconnection, including futures completed with errors.
+      // Handle unexpected disconnection, preserving both clean EOF and errors.
       unawaited(
-        client.done
-            .whenComplete(() {
-              logger.warning('Connection $connectionId closed');
-              _disconnectInternal(connectionId);
-            })
-            .catchError(
-              (error) =>
-                  logger.severe('Error $error on connection $connectionId'),
-            ),
+        client.done.then(
+          (_) {
+            _disconnectInternal(
+              connectionId,
+              reason: SshDisconnectReason.clientClosed,
+            );
+          },
+          onError: (Object error, StackTrace _) {
+            _disconnectInternal(
+              connectionId,
+              reason: SshDisconnectReason.clientError,
+              detail: error.toString(),
+            );
+          },
+        ),
       );
 
       return connectionId;
@@ -427,6 +490,11 @@ class SshService {
 
   SSHClient? getClient(String connectionId) => _clients[connectionId];
 
+  SshDisconnectInfo? getDisconnectInfo(String connectionId) {
+    _pruneRecentDisconnects();
+    return _recentDisconnects[connectionId];
+  }
+
   SshConnectionHandle? getConnectionHandle(String connectionId) {
     final client = _clients[connectionId];
     final operationLimiter = _operationLimiters[connectionId];
@@ -526,11 +594,19 @@ class SshService {
     }
   }
 
-  Future<void> disconnect(String connectionId) async {
+  Future<void> disconnect(String connectionId) =>
+      _disconnectWithReason(connectionId, reason: SshDisconnectReason.manual);
+
+  Future<void> _disconnectWithReason(
+    String connectionId, {
+    required SshDisconnectReason reason,
+    String? detail,
+  }) async {
     final client = _clients[connectionId];
     if (client != null) {
+      _recordPendingDisconnectReason(connectionId, reason, detail: detail);
       client.close();
-      _disconnectInternal(connectionId);
+      _disconnectInternal(connectionId, reason: reason, detail: detail);
     }
   }
 
@@ -579,6 +655,13 @@ class SshService {
     _socketSilenceTimer?.cancel();
     _socketSilenceTimer = null;
 
+    for (final connectionId in _clients.keys.toList()) {
+      _recordPendingDisconnectReason(
+        connectionId,
+        SshDisconnectReason.disposed,
+      );
+    }
+
     for (final client in _clients.values.toList()) {
       client.close();
     }
@@ -590,8 +673,10 @@ class SshService {
     _connectionMetadata.clear();
     _operationLimiters.clear();
     _channelLeases.clear();
+    _connectedAt.clear();
     _lastActivityAt.clear();
     _lastSocketDataAt.clear();
+    _pendingDisconnectReasons.clear();
     _pendingSessionCreations.clear();
   }
 
@@ -638,11 +723,11 @@ class SshService {
         continue;
       }
 
-      logger.warning(
-        'Reaping idle SSH connection $connectionId '
-        '(no attached channel, idle=${idle?.inSeconds ?? 'unknown'}s)',
+      await _disconnectWithReason(
+        connectionId,
+        reason: SshDisconnectReason.idleTimeout,
+        detail: 'no attached channel, idle=${idle?.inSeconds ?? 'unknown'}s',
       );
-      await disconnect(connectionId);
     }
   }
 
@@ -662,11 +747,11 @@ class SshService {
         continue;
       }
 
-      logger.warning(
-        'SSH socket silent for ${silence.inSeconds}s on $connectionId; '
-        'closing dead connection',
+      await _disconnectWithReason(
+        connectionId,
+        reason: SshDisconnectReason.socketSilence,
+        detail: 'no socket bytes for ${silence.inSeconds}s',
       );
-      await disconnect(connectionId);
     }
   }
 
@@ -691,11 +776,60 @@ class SshService {
     }
   }
 
-  void _disconnectInternal(String connectionId) {
+  void _recordPendingDisconnectReason(
+    String connectionId,
+    SshDisconnectReason reason, {
+    String? detail,
+  }) {
+    _pendingDisconnectReasons.putIfAbsent(
+      connectionId,
+      () => (reason: reason, detail: detail),
+    );
+  }
+
+  void _recordDisconnectInfo(SshDisconnectInfo info) {
+    _pruneRecentDisconnects();
+    _recentDisconnects[info.connectionId] = info;
+    while (_recentDisconnects.length > _maxRecentDisconnects) {
+      _recentDisconnects.remove(_recentDisconnects.keys.first);
+    }
+  }
+
+  void _pruneRecentDisconnects() {
+    final cutoff = DateTime.now().subtract(_recentDisconnectRetention);
+    _recentDisconnects.removeWhere(
+      (_, info) => info.disconnectedAt.isBefore(cutoff),
+    );
+  }
+
+  void _disconnectInternal(
+    String connectionId, {
+    SshDisconnectReason reason = SshDisconnectReason.clientClosed,
+    String? detail,
+  }) {
     final client = _clients.remove(connectionId);
     if (client == null) {
       return;
     }
+
+    final pending = _pendingDisconnectReasons.remove(connectionId);
+    final preferClientError =
+        pending?.reason == SshDisconnectReason.socketClosed &&
+        reason == SshDisconnectReason.clientError &&
+        detail != null &&
+        detail.isNotEmpty;
+    final effectiveReason = preferClientError
+        ? reason
+        : (pending?.reason ?? reason);
+    final effectiveDetail = preferClientError
+        ? detail
+        : (pending?.detail ?? detail);
+    final now = DateTime.now();
+    final metadata = _connectionMetadata.remove(connectionId);
+    final connectedAt = _connectedAt.remove(connectionId);
+    final lastActivity = _lastActivityAt.remove(connectionId);
+    final lastSocketData = _lastSocketDataAt.remove(connectionId);
+    final leases = _channelLeases.remove(connectionId);
 
     final sessionsToRemove = _sessions.values
         .where((s) => s.connectionId == connectionId)
@@ -707,12 +841,44 @@ class SshService {
       _sessionPurposes.remove(session.id);
     }
     _connectionServerIds.remove(connectionId);
-    _connectionMetadata.remove(connectionId);
     _operationLimiters.remove(connectionId);
-    _channelLeases.remove(connectionId);
-    _lastActivityAt.remove(connectionId);
-    _lastSocketDataAt.remove(connectionId);
     _stopSupervisionIfIdle();
+
+    final info = SshDisconnectInfo(
+      connectionId: connectionId,
+      reason: effectiveReason,
+      detail: effectiveDetail,
+      disconnectedAt: now,
+    );
+    _recordDisconnectInfo(info);
+
+    final uptimeSeconds = connectedAt == null
+        ? null
+        : now.difference(connectedAt).inSeconds;
+    final idleSeconds = lastActivity == null
+        ? null
+        : now.difference(lastActivity).inSeconds;
+    final silenceSeconds = lastSocketData == null
+        ? null
+        : now.difference(lastSocketData).inSeconds;
+    final target = metadata == null
+        ? 'unknown'
+        : '${metadata.username}@${metadata.host}:${metadata.port}';
+    final summary =
+        'SSH connection $connectionId ($target) closed: '
+        'reason=${info.reason.name}, '
+        'uptime=${uptimeSeconds ?? '?'}s, '
+        'sessions=${sessionsToRemove.length}, '
+        'leases=${leases?.length ?? 0}, '
+        'idle=${idleSeconds ?? '?'}s, '
+        'socketSilence=${silenceSeconds ?? '?'}s'
+        '${info.detail != null && info.detail!.isNotEmpty ? ', detail=${info.detail}' : ''}';
+    if (info.isExpected) {
+      logger.info(summary);
+    } else {
+      logger.warning(summary);
+    }
+
     for (final listener in _disconnectListeners) {
       unawaited(Future.sync(() => listener(connectionId)));
     }
@@ -760,15 +926,35 @@ class _NativeSshSocket implements SSHSocket {
 class _TrackedSshSocket implements SSHSocket {
   final SSHSocket _inner;
   final void Function() _onData;
+  final void Function(Object error)? _onError;
+  final void Function()? _onDone;
 
-  _TrackedSshSocket(this._inner, {required void Function() onData})
-    : _onData = onData;
+  _TrackedSshSocket(
+    this._inner, {
+    required void Function() onData,
+    void Function(Object error)? onError,
+    void Function()? onDone,
+  }) : _onData = onData,
+       _onError = onError,
+       _onDone = onDone;
 
   @override
-  Stream<Uint8List> get stream => _inner.stream.map((data) {
-    _onData();
-    return data;
-  });
+  Stream<Uint8List> get stream => _inner.stream.transform(
+    StreamTransformer<Uint8List, Uint8List>.fromHandlers(
+      handleData: (data, sink) {
+        _onData();
+        sink.add(data);
+      },
+      handleError: (error, stackTrace, sink) {
+        _onError?.call(error);
+        sink.addError(error, stackTrace);
+      },
+      handleDone: (sink) {
+        _onDone?.call();
+        sink.close();
+      },
+    ),
+  );
 
   @override
   StreamSink<List<int>> get sink => _inner.sink;

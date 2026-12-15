@@ -34,6 +34,17 @@ class SessionStatusWsHandler {
 
         final client = _sshService.getClient(connectionId);
         if (client == null) {
+          final disconnectInfo = _sshService.getDisconnectInfo(connectionId);
+          if (disconnectInfo != null) {
+            channel.sink.add(
+              jsonEncode({
+                'type': 'status',
+                'status': 'disconnected',
+                'reason': disconnectInfo.reason.name,
+                'detail': ?disconnectInfo.detail,
+              }),
+            );
+          }
           channel.sink.close(4004, 'Connection not found');
           return;
         }
@@ -74,24 +85,43 @@ class SessionStatusWsHandler {
 
         resetHeartbeatTimeout();
 
-        client.done
-            .then((_) {
-              if (!isCleanedUp) {
-                channel.sink.add(
-                  jsonEncode({'type': 'status', 'status': 'disconnected'}),
-                );
-                channel.sink.close(1011, 'SSH Connection Lost');
-              }
+        void notifyDisconnected(
+          SshDisconnectReason fallbackReason, {
+          String? fallbackDetail,
+          required String cleanupReason,
+          required String closeReason,
+        }) {
+          if (!isCleanedUp) {
+            final info = _sshService.getDisconnectInfo(connectionId);
+            final reason = info?.reason ?? fallbackReason;
+            final detail = info?.detail ?? fallbackDetail;
+            channel.sink.add(
+              jsonEncode({
+                'type': 'status',
+                'status': 'disconnected',
+                'reason': reason.name,
+                'detail': ?detail,
+              }),
+            );
+            channel.sink.close(4011, closeReason);
+          }
 
-              cleanup('client done');
-            })
-            .catchError((e) {
-              if (!isCleanedUp) {
-                channel.sink.close(1011, 'SSH Connection Error');
-              }
+          cleanup(cleanupReason);
+        }
 
-              cleanup('client error');
-            });
+        client.done.then(
+          (_) => notifyDisconnected(
+            SshDisconnectReason.clientClosed,
+            cleanupReason: 'client done',
+            closeReason: 'SSH Connection Lost',
+          ),
+          onError: (Object error, StackTrace _) => notifyDisconnected(
+            SshDisconnectReason.clientError,
+            fallbackDetail: error.toString(),
+            cleanupReason: 'client error',
+            closeReason: 'SSH Connection Error',
+          ),
+        );
 
         channel.stream.listen(
           (message) {

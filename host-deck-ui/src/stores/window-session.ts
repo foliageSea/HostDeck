@@ -279,7 +279,7 @@ export const useWindowSessionStore = defineStore('windowSession', () => {
         return
       }
 
-      if (event.code === 4004 || event.code === 1011) {
+      if (event.code === 4004 || event.code === 4011 || event.code === 1011) {
         void handleSessionLost(windowId)
         return
       }

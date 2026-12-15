@@ -16,7 +16,7 @@ import CopyableText from '@/components/common/CopyableText.vue'
 import TaskCenterIcon from '@/components/common/TaskCenterIcon.vue'
 import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
-import { useSshStore } from '@/stores/ssh'
+import { formatSshDisconnectReason, useSshStore } from '@/stores/ssh'
 import { useUploadCenterStore } from '@/stores/upload-center'
 import type { DesktopAppId } from '@/types/desktop'
 
@@ -58,6 +58,21 @@ onUnmounted(() => {
 })
 
 const sessionStatusMeta = computed(() => {
+  if (sshStore.sshReconnecting) {
+    const attempt = Math.max(1, sshStore.sshReconnectAttempt)
+    return {
+      className: settingsStore.isDark ? 'bg-amber-300 animate-pulse' : 'bg-amber-500 animate-pulse',
+      label: `SSH 重连中（${attempt}/${sshStore.sshMaxAutoReconnectAttempts}）`,
+    }
+  }
+
+  if (sshStore.sshLost) {
+    return {
+      className: settingsStore.isDark ? 'bg-rose-400' : 'bg-rose-500',
+      label: `SSH 已断开：${formatSshDisconnectReason(sshStore.sshDisconnectReason)}`,
+    }
+  }
+
   if (sshStore.sessionStatus === 'connected') {
     return {
       className: settingsStore.isDark ? 'bg-emerald-400' : 'bg-emerald-500',

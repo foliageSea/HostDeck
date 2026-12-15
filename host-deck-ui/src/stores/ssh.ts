@@ -7,11 +7,50 @@ import { getUiApi } from '@/lib/ui'
 
 export { type SavedServer }
 
-type SessionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
+export type SessionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
+
+export type SshDisconnectReason =
+  | 'manual'
+  | 'idleTimeout'
+  | 'socketSilence'
+  | 'socketError'
+  | 'socketClosed'
+  | 'clientError'
+  | 'clientClosed'
+  | 'disposed'
+
+export function formatSshDisconnectReason(reason?: string | null): string {
+  switch (reason) {
+    case 'socketSilence':
+      return '连接长时间无响应（可能因网络中断或设备休眠）'
+    case 'idleTimeout':
+      return '连接空闲超时已自动回收'
+    case 'socketError':
+      return '网络连接发生异常'
+    case 'socketClosed':
+      return '远程主机关闭了连接'
+    case 'clientError':
+      return 'SSH 传输层发生异常'
+    case 'clientClosed':
+      return 'SSH 会话已关闭'
+    case 'manual':
+      return 'SSH 会话已被主动断开'
+    case 'disposed':
+      return '后端服务已关闭或重启'
+    default:
+      return 'SSH 连接已断开'
+  }
+}
 
 const reconnectDelaysMs = [1000, 2000, 4000, 8000]
+const sshAutoReconnectDelaysMs = [1500, 3000, 6000]
+const sshMaxAutoReconnectAttempts = sshAutoReconnectDelaysMs.length
 const heartbeatTimeoutMs = 25000
 let globalSessionListenersRegistered = false
+
+function isPermanentReconnectError(message: string): boolean {
+  return /auth|password|private key|permission denied|server not found|invalid/i.test(message)
+}
 
 function omitSecrets(server: SavedServer): SavedServer {
   const safeServer = { ...server }
@@ -31,15 +70,46 @@ export const useSshStore = defineStore('ssh', () => {
   const monitorData = ref<MonitorResponse | null>(null)
   const monitorError = ref<string | null>(null)
   const connectPayload = ref<ConnectParams | null>(null)
+  const sshLost = ref(false)
+  const sshReconnecting = ref(false)
+  const sshReconnectAttempt = ref(0)
+  const sshDisconnectReason = ref<string | null>(null)
+  const sshDisconnectDetail = ref<string | null>(null)
+  const sshReconnectError = ref<string | null>(null)
+  const reconnectGeneration = ref(0)
 
   let monitorWs: WebSocket | null = null
   let monitorReconnectTimer: number | null = null
   let sessionWs: WebSocket | null = null
   let sessionReconnectTimer: number | null = null
   let sessionPingTimer: number | null = null
+  let sshReconnectTimer: number | null = null
+  let sshReconnectPromise: Promise<boolean> | null = null
+  let sshDisconnectEpoch = 0
   let isIntentionalClose = false
   let lastPongAt = 0
   let reconnectAttempt = 0
+
+  const canAutoReconnect = computed(() => {
+    const payload = connectPayload.value
+    if (!payload) {
+      return false
+    }
+
+    return (
+      payload.serverId !== undefined ||
+      Boolean(payload.password?.length) ||
+      Boolean(payload.privateKey?.length)
+    )
+  })
+
+  function stopSshReconnect() {
+    if (sshReconnectTimer) {
+      clearTimeout(sshReconnectTimer)
+      sshReconnectTimer = null
+    }
+    sshReconnecting.value = false
+  }
 
   function stopMonitorWs() {
     if (monitorReconnectTimer) {
@@ -84,19 +154,28 @@ export const useSshStore = defineStore('ssh', () => {
 
   async function clearSession() {
     const currentConnectionId = connectionId.value
+    const wasSshLost = sshLost.value
 
+    sshDisconnectEpoch += 1
     isIntentionalClose = true
+    stopSshReconnect()
     stopSessionWs()
     stopMonitorWs()
     connectionId.value = null
     isConnected.value = false
     sessionStatus.value = 'disconnected'
+    sshLost.value = false
+    sshReconnecting.value = false
+    sshReconnectAttempt.value = 0
+    sshDisconnectReason.value = null
+    sshDisconnectDetail.value = null
+    sshReconnectError.value = null
     host.value = ''
     port.value = null
     username.value = ''
     connectPayload.value = null
 
-    if (!currentConnectionId) {
+    if (!currentConnectionId || wasSshLost) {
       return
     }
 
@@ -107,17 +186,166 @@ export const useSshStore = defineStore('ssh', () => {
     }
   }
 
-  function handleSessionLost() {
-    if (!isConnected.value) {
+  function scheduleAutoSshReconnect(attemptIndex: number) {
+    if (!isConnected.value || isIntentionalClose || !sshLost.value || !canAutoReconnect.value) {
       return
     }
 
-    getUiApi().message.error('SSH 会话已断开，请重新登录。')
-    void clearSession()
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      sshReconnecting.value = false
+      sessionStatus.value = 'disconnected'
+      sshReconnectError.value = '当前网络离线，恢复联网后将自动重连。'
+      return
+    }
+
+    const delay =
+      sshAutoReconnectDelaysMs[Math.min(attemptIndex, sshAutoReconnectDelaysMs.length - 1)]
+    sshReconnecting.value = true
+    sessionStatus.value = 'reconnecting'
+    if (sshReconnectTimer) {
+      clearTimeout(sshReconnectTimer)
+    }
+    sshReconnectTimer = window.setTimeout(() => {
+      sshReconnectTimer = null
+      void attemptSshReconnect({ auto: true })
+    }, delay)
+  }
+
+  async function attemptSshReconnect(options: { auto: boolean }): Promise<boolean> {
+    if (sshReconnectPromise) {
+      return sshReconnectPromise
+    }
+
+    const payload = connectPayload.value
+    if (!isConnected.value || isIntentionalClose || !payload || !canAutoReconnect.value) {
+      sshReconnecting.value = false
+      sessionStatus.value = 'disconnected'
+      return false
+    }
+
+    const epoch = sshDisconnectEpoch
+    sshReconnecting.value = true
+    sessionStatus.value = 'reconnecting'
+    sshReconnectError.value = null
+    sshReconnectAttempt.value = options.auto ? sshReconnectAttempt.value + 1 : 1
+
+    const task = (async () => {
+      try {
+        const data = await authApi.connect(payload)
+        if (epoch !== sshDisconnectEpoch || !isConnected.value || isIntentionalClose) {
+          void authApi.disconnect(data.connectionId).catch(() => undefined)
+          return false
+        }
+
+        connectionId.value = data.connectionId
+        sshLost.value = false
+        sshReconnecting.value = false
+        sshReconnectAttempt.value = 0
+        sshDisconnectReason.value = null
+        sshDisconnectDetail.value = null
+        sshReconnectError.value = null
+        reconnectAttempt = 0
+        sessionStatus.value = 'connecting'
+        reconnectGeneration.value += 1
+        startSessionWs()
+        startMonitorWs()
+        getUiApi().message.success(options.auto ? 'SSH 连接已自动恢复。' : 'SSH 连接已恢复。')
+        return true
+      } catch (error) {
+        if (epoch !== sshDisconnectEpoch || !isConnected.value || isIntentionalClose) {
+          return false
+        }
+
+        const message = error instanceof Error ? error.message : 'SSH 重连失败。'
+        sshReconnectError.value = message
+
+        if (
+          options.auto &&
+          !isPermanentReconnectError(message) &&
+          sshReconnectAttempt.value < sshMaxAutoReconnectAttempts
+        ) {
+          scheduleAutoSshReconnect(sshReconnectAttempt.value)
+          return false
+        }
+
+        sshReconnecting.value = false
+        sessionStatus.value = 'disconnected'
+        if (!options.auto) {
+          getUiApi().message.error(`SSH 重连失败：${message}`)
+        }
+        return false
+      } finally {
+        sshReconnectPromise = null
+      }
+    })()
+
+    sshReconnectPromise = task
+    return task
+  }
+
+  async function reconnectSsh(): Promise<boolean> {
+    if (!isConnected.value || isIntentionalClose) {
+      return false
+    }
+
+    if (sshReconnectTimer) {
+      clearTimeout(sshReconnectTimer)
+      sshReconnectTimer = null
+    }
+
+    sshReconnectAttempt.value = 0
+    sshReconnectError.value = null
+    return attemptSshReconnect({ auto: false })
+  }
+
+  function handleSessionLost(reason?: string | null, detail?: string | null) {
+    if (!isConnected.value || isIntentionalClose) {
+      return
+    }
+
+    if (sshLost.value) {
+      if (!sshDisconnectReason.value && reason) {
+        sshDisconnectReason.value = reason
+      }
+      if (!sshDisconnectDetail.value && detail) {
+        sshDisconnectDetail.value = detail
+      }
+      return
+    }
+
+    stopSessionWs()
+    stopMonitorWs()
+    sshLost.value = true
+    sshDisconnectReason.value = reason ?? null
+    sshDisconnectDetail.value = detail ?? null
+    sshReconnectError.value = null
+    sshReconnectAttempt.value = 0
+
+    if (reason === 'manual' || !canAutoReconnect.value) {
+      sshReconnecting.value = false
+      sessionStatus.value = 'disconnected'
+      return
+    }
+
+    scheduleAutoSshReconnect(0)
   }
 
   function resumeSessionWs() {
     if (!isConnected.value) {
+      return
+    }
+
+    if (sshLost.value) {
+      if (
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        canAutoReconnect.value &&
+        !sshReconnecting.value &&
+        !sshReconnectTimer &&
+        sshDisconnectReason.value !== 'manual' &&
+        sshReconnectAttempt.value < sshMaxAutoReconnectAttempts
+      ) {
+        void attemptSshReconnect({ auto: true })
+      }
       return
     }
 
@@ -196,9 +424,13 @@ export const useSshStore = defineStore('ssh', () => {
       }
 
       try {
-        const payload = JSON.parse(event.data) as { status?: string }
+        const payload = JSON.parse(event.data) as {
+          status?: string
+          reason?: string
+          detail?: string
+        }
         if (payload.status === 'disconnected') {
-          handleSessionLost()
+          handleSessionLost(payload.reason ?? null, payload.detail ?? null)
         }
       } catch (error) {
         console.error('Failed to parse session WS message', error)
@@ -220,7 +452,7 @@ export const useSshStore = defineStore('ssh', () => {
         return
       }
 
-      if (event.code === 4004 || event.code === 1011) {
+      if (event.code === 4004 || event.code === 4011 || event.code === 1011) {
         handleSessionLost()
         return
       }
@@ -342,6 +574,8 @@ export const useSshStore = defineStore('ssh', () => {
     nextUsername: string,
     payload?: ConnectParams,
   ) {
+    sshDisconnectEpoch += 1
+    stopSshReconnect()
     connectionId.value = nextConnectionId
     host.value = nextHost
     port.value = nextPort
@@ -349,6 +583,12 @@ export const useSshStore = defineStore('ssh', () => {
     isConnected.value = true
     isIntentionalClose = false
     reconnectAttempt = 0
+    sshLost.value = false
+    sshReconnecting.value = false
+    sshReconnectAttempt.value = 0
+    sshDisconnectReason.value = null
+    sshDisconnectDetail.value = null
+    sshReconnectError.value = null
     sessionStatus.value = 'connecting'
     connectPayload.value = payload ?? {
       host: nextHost,
@@ -364,6 +604,7 @@ export const useSshStore = defineStore('ssh', () => {
 
   return {
     addServer,
+    canAutoReconnect,
     clearSession,
     connectionId,
     fetchServers,
@@ -373,11 +614,20 @@ export const useSshStore = defineStore('ssh', () => {
     monitorData,
     monitorError,
     port,
+    reconnectGeneration,
+    reconnectSsh,
     removeServer,
     savedServers,
     sessionStatus,
     serverId,
     setSession,
+    sshDisconnectDetail,
+    sshDisconnectReason,
+    sshLost,
+    sshMaxAutoReconnectAttempts,
+    sshReconnectAttempt,
+    sshReconnectError,
+    sshReconnecting,
     updateServer,
     username,
   }
