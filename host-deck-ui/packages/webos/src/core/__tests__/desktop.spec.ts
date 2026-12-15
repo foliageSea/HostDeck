@@ -75,6 +75,58 @@ describe('desktop runtime', () => {
     desktop.dispose()
   })
 
+  it('cascades overlapping windows and wraps within container bounds', () => {
+    const desktop = createDesktop({
+      apps: [{ ...apps[1]!, width: 400, height: 300 }],
+      storage: null,
+    })
+    desktop.setBounds(600, 420)
+    // centerX = 100, centerY = 60, maxX = 184, maxY = 104
+    const first = desktop.openWindow('multi')!
+    const second = desktop.openWindow('multi')!
+    const third = desktop.openWindow('multi')!
+    const fourth = desktop.openWindow('multi')!
+
+    expect(desktop.windows.find((w) => w.id === first)).toMatchObject({ x: 100, y: 60 })
+    expect(desktop.windows.find((w) => w.id === second)).toMatchObject({ x: 132, y: 92 })
+    // next step (164, 124) exceeds maxY=104, wraps to top-left padding (16, 16)
+    expect(desktop.windows.find((w) => w.id === third)).toMatchObject({ x: 16, y: 16 })
+    expect(desktop.windows.find((w) => w.id === fourth)).toMatchObject({ x: 48, y: 48 })
+
+    // closing the second window frees its slot for the next opened window
+    desktop.closeWindow(second)
+    const fifth = desktop.openWindow('multi')!
+    expect(desktop.windows.find((w) => w.id === fifth)).toMatchObject({ x: 132, y: 92 })
+    desktop.dispose()
+  })
+
+  it('cascades child windows from their parent and ignores minimized or maximized windows', () => {
+    const desktop = createDesktop({
+      apps: [
+        { ...apps[0]!, width: 400, height: 300 },
+        { ...apps[1]!, width: 400, height: 300 },
+      ],
+      storage: null,
+    })
+    desktop.setBounds(900, 600)
+    const parent = desktop.openWindow('single')!
+    desktop.updateWindowPosition(parent, 120, 80)
+
+    const child1 = desktop.openWindow('multi', undefined, { parentId: parent })!
+    const child2 = desktop.openWindow('multi', undefined, { parentId: parent })!
+    expect(desktop.windows.find((w) => w.id === child1)).toMatchObject({ x: 152, y: 112 })
+    expect(desktop.windows.find((w) => w.id === child2)).toMatchObject({ x: 184, y: 144 })
+
+    // a new standalone window centers at (250, 150) since nothing occupies it;
+    // minimizing it frees the center slot again
+    const standalone = desktop.openWindow('multi')!
+    expect(desktop.windows.find((w) => w.id === standalone)).toMatchObject({ x: 250, y: 150 })
+    desktop.minimizeWindow(standalone)
+    const afterMinimize = desktop.openWindow('multi')!
+    expect(desktop.windows.find((w) => w.id === afterMinimize)).toMatchObject({ x: 250, y: 150 })
+    desktop.dispose()
+  })
+
   it('delegates open policies and default props to the host', () => {
     const rejected = vi.fn()
     const desktop = createDesktop({

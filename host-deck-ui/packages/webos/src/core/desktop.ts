@@ -7,6 +7,15 @@ import type {
   WindowState,
 } from './types'
 
+const WINDOW_EDGE_PADDING = 16
+const WINDOW_CASCADE_STEP = 32
+const WINDOW_OVERLAP_THRESHOLD = 16
+const MAX_CASCADE_ATTEMPTS = 24
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value))
+}
+
 function browserStorage() {
   try {
     return typeof window === 'undefined' ? null : window.localStorage
@@ -103,6 +112,68 @@ export function createDesktop(options: DesktopOptions = {}) {
     state.activeWindowId = id
   }
 
+  function resolveWindowPosition(
+    width: number,
+    height: number,
+    area: { width: number; height: number },
+    parent?: WindowState,
+  ) {
+    const minX = WINDOW_EDGE_PADDING
+    const minY = WINDOW_EDGE_PADDING
+    const maxX = Math.max(minX, Math.round(area.width - width - WINDOW_EDGE_PADDING))
+    const maxY = Math.max(minY, Math.round(area.height - height - WINDOW_EDGE_PADDING))
+    const centerX = clamp(Math.round((area.width - width) / 2), minX, maxX)
+    const centerY = clamp(Math.round((area.height - height) / 2), minY, maxY)
+
+    if (maxX === minX && maxY === minY) {
+      return { x: minX, y: minY }
+    }
+
+    const occupied = state.windows.filter(
+      (window) => !window.isClosing && !window.isMinimized && !window.isMaximized,
+    )
+    const isOccupied = (x: number, y: number) =>
+      occupied.some(
+        (window) =>
+          Math.abs(window.x - x) < WINDOW_OVERLAP_THRESHOLD &&
+          Math.abs(window.y - y) < WINDOW_OVERLAP_THRESHOLD,
+      )
+
+    let x = centerX
+    let y = centerY
+    if (parent && !parent.isMinimized && !parent.isMaximized) {
+      x = clamp(parent.x + WINDOW_CASCADE_STEP, minX, maxX)
+      y = clamp(parent.y + WINDOW_CASCADE_STEP, minY, maxY)
+    }
+
+    let wrapCount = 0
+    for (let attempt = 0; attempt < MAX_CASCADE_ATTEMPTS; attempt++) {
+      if (!isOccupied(x, y)) {
+        return { x, y }
+      }
+      const nextX = x + WINDOW_CASCADE_STEP
+      const nextY = y + WINDOW_CASCADE_STEP
+      if (nextX <= maxX && nextY <= maxY) {
+        x = nextX
+        y = nextY
+      } else if (maxX === minX && nextY <= maxY) {
+        x = minX
+        y = nextY
+      } else if (maxY === minY && nextX <= maxX) {
+        x = nextX
+        y = minY
+      } else {
+        wrapCount += 1
+        const horizontalSpan = Math.max(WINDOW_CASCADE_STEP, maxX - minX + 1)
+        const offsetX = ((wrapCount - 1) * WINDOW_CASCADE_STEP) % horizontalSpan
+        x = clamp(minX + offsetX, minX, maxX)
+        y = minY
+      }
+    }
+
+    return { x: clamp(x, minX, maxX), y: clamp(y, minY, maxY) }
+  }
+
   function openWindow(
     appId: string,
     props?: Record<string, unknown>,
@@ -110,8 +181,9 @@ export function createDesktop(options: DesktopOptions = {}) {
   ) {
     const app = state.apps[appId]
     if (disposed || !app) return
+    let parent: WindowState | undefined
     if (overrides.parentId) {
-      const parent = state.windows.find((window) => window.id === overrides.parentId)
+      parent = state.windows.find((window) => window.id === overrides.parentId)
       if (!parent || parent.isClosing || parent.isClosePending) return
     }
     if (app.singleInstance ?? true) {
@@ -130,6 +202,7 @@ export function createDesktop(options: DesktopOptions = {}) {
     const width = Math.max(app.width ?? 800, minWidth)
     const height = Math.max(app.height ?? 600, minHeight)
     const area = boundsInitialized ? bounds : (options.getBounds?.() ?? bounds)
+    const position = resolveWindowPosition(width, height, area, parent)
     const maximizable = overrides.maximizable ?? app.maximizable ?? true
     const defaults = typeof app.defaultProps === 'function' ? app.defaultProps() : app.defaultProps
     const windowProps = defaults || props ? { ...defaults, ...props } : undefined
@@ -139,8 +212,8 @@ export function createDesktop(options: DesktopOptions = {}) {
       appId,
       icon: app.icon,
       title: typeof windowProps?.title === 'string' ? windowProps.title : app.title,
-      x: Math.max(16, Math.round((area.width - width) / 2)),
-      y: Math.max(16, Math.round((area.height - height) / 2)),
+      x: position.x,
+      y: position.y,
       width,
       height,
       minWidth,
