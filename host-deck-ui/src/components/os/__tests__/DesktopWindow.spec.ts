@@ -113,4 +113,33 @@ describe('DesktopWindow', () => {
     await nextTick()
     expect(wrapper.get('section').attributes('style')).not.toContain('--app-primary-color')
   })
+
+  it('distinguishes active and inactive windows visually in dark mode', async () => {
+    const desktopStore = useDesktopStore()
+    const settingsStore = useSettingsStore()
+    settingsStore.setTheme('dark')
+    const firstId = desktopStore.openWindow('files')!
+    const secondId = desktopStore.openWindow('terminal')!
+    const firstWindow = desktopStore.windows.find((window) => window.id === firstId)!
+    const secondWindow = desktopStore.windows.find((window) => window.id === secondId)!
+
+    const firstWrapper = shallowMount(DesktopWindow, { props: { window: firstWindow } })
+    const secondWrapper = shallowMount(DesktopWindow, { props: { window: secondWindow } })
+
+    expect(firstWrapper.get('section').attributes('data-window-active')).toBe('false')
+    expect(secondWrapper.get('section').attributes('data-window-active')).toBe('true')
+    expect(firstWrapper.get('section').attributes('style')).toContain(
+      'border: 1px solid rgba(148, 163, 184, 0.24)',
+    )
+    expect(secondWrapper.get('section').attributes('style')).toContain(
+      'border: 1px solid var(--app-primary-color)',
+    )
+    expect(firstWrapper.get('[data-window-title-bar]').classes()).toContain('bg-[#080a0e]')
+    expect(secondWrapper.get('[data-window-title-bar]').classes()).toContain('bg-[#151922]')
+
+    desktopStore.focusWindow(firstId)
+    await nextTick()
+    expect(firstWrapper.get('section').attributes('data-window-active')).toBe('true')
+    expect(secondWrapper.get('section').attributes('data-window-active')).toBe('false')
+  })
 })

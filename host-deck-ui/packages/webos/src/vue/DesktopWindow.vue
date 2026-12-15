@@ -37,6 +37,8 @@ let resizeStartClientX = 0
 let resizeStartClientY = 0
 let resizeDirection: ResizeDirection = 'se'
 
+const isActive = computed(() => desktopStore.activeWindowId === props.window.id)
+
 const windowStyle = computed(() => {
   if (props.window.isMaximized) {
     return {
@@ -51,7 +53,9 @@ const windowStyle = computed(() => {
   return {
     border:
       settingsStore.isDark && settingsStore.darkWindowBorder
-        ? '1px solid var(--app-primary-color)'
+        ? isActive.value
+          ? '1px solid var(--app-primary-color)'
+          : '1px solid rgba(148, 163, 184, 0.24)'
         : undefined,
     height: `${props.window.height}px`,
     left: `${props.window.x}px`,
@@ -67,8 +71,14 @@ const isMacWindowControls = computed(() => settingsStore.windowControlsStyle ===
 // per title bar/body would re-snapshot on every hover repaint and bleed onto sibling windows.
 const windowChromeClass = computed(() => {
   const shadow = settingsStore.isDark
-    ? 'shadow-[0_22px_48px_rgba(0,0,0,0.56),0_8px_18px_rgba(0,0,0,0.34),0_0_0_1px_rgba(255,255,255,0.08)]'
-    : 'shadow-[0_22px_48px_rgba(15,23,42,0.20),0_8px_18px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.06)]'
+    ? isActive.value
+      ? settingsStore.darkWindowBorder
+        ? 'shadow-[0_16px_36px_rgba(0,0,0,0.48),0_4px_12px_rgba(0,0,0,0.30)]'
+        : 'shadow-[0_16px_36px_rgba(0,0,0,0.48),0_4px_12px_rgba(0,0,0,0.30),0_0_0_1px_rgba(255,255,255,0.18)]'
+      : 'shadow-[0_6px_16px_rgba(0,0,0,0.26),0_0_0_1px_rgba(255,255,255,0.09)]'
+    : isActive.value
+      ? 'shadow-[0_16px_36px_rgba(15,23,42,0.16),0_4px_12px_rgba(15,23,42,0.08),0_0_0_1px_rgba(15,23,42,0.07)]'
+      : 'shadow-[0_6px_16px_rgba(15,23,42,0.08),0_0_0_1px_rgba(15,23,42,0.05)]'
   if (!settingsStore.windowBlur) {
     return `${shadow} bg-transparent`
   }
@@ -77,7 +87,9 @@ const windowChromeClass = computed(() => {
     shadow,
     'backdrop-blur-[22px] [backdrop-filter:blur(22px)_saturate(115%)]',
     settingsStore.isDark
-      ? 'bg-[var(--app-surface-window-glass,rgba(0,0,0,0.62))]'
+      ? isActive.value
+        ? 'bg-[var(--app-surface-window-glass,rgba(10,14,22,0.72))]'
+        : 'bg-[rgba(0,0,0,0.58)]'
       : 'bg-[var(--app-surface-window-glass,rgba(242,244,247,0.8))]',
   ].join(' ')
 })
@@ -252,6 +264,7 @@ onUnmounted(stopInteraction)
 <template>
   <section
     :data-desktop-window-id="window.id"
+    :data-window-active="isActive ? 'true' : 'false'"
     tabindex="-1"
     class="absolute flex flex-col overflow-hidden opacity-100 outline-none transition-[opacity,transform,box-shadow,border-color] duration-[240ms] ease-in-out"
     :class="[
@@ -274,30 +287,52 @@ onUnmounted(stopInteraction)
   >
     <header
       data-window-title-bar
-      class="relative z-[1] flex h-[48px] touch-none select-none items-center justify-between gap-[12px] border-b border-b-solid px-[14px]"
+      class="relative z-[1] flex h-[48px] touch-none select-none items-center justify-between gap-[12px] border-b border-b-solid px-[14px] transition-colors duration-[180ms]"
       :class="[
         settingsStore.isDark
-          ? 'border-[rgba(148,163,184,0.14)]'
+          ? isActive
+            ? 'border-[rgba(148,163,184,0.22)]'
+            : 'border-[rgba(148,163,184,0.1)]'
           : 'border-[var(--app-border-subtle,rgba(15,23,42,0.1))]',
         settingsStore.windowBlur
           ? 'bg-transparent'
           : settingsStore.isDark
-            ? 'bg-black'
+            ? isActive
+              ? 'bg-[#151922]'
+              : 'bg-[#080a0e]'
             : 'bg-[var(--app-surface-subtle,#e9edf2)]',
       ]"
       @pointerdown.prevent="startDrag"
       @dblclick="maximizeWindow"
     >
-      <div v-if="isMacWindowControls" class="flex items-center gap-[8px]" @pointerdown.stop>
+      <div
+        v-if="isMacWindowControls"
+        class="group/controls flex items-center gap-[8px]"
+        @pointerdown.stop
+      >
         <button
           data-window-control-action
-          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 bg-[#ff5f57] p-0 transition-[filter,transform] duration-[180ms] ease-in-out hover:scale-[1.06] hover:brightness-[0.96] cursor-pointer"
+          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 p-0 transition-[background-color,filter,transform] duration-[180ms] ease-in-out hover:scale-[1.06] hover:brightness-[0.96] cursor-pointer"
+          :class="
+            isActive
+              ? 'bg-[#ff5f57]'
+              : settingsStore.isDark
+                ? 'bg-[rgba(148,163,184,0.32)] group-hover/controls:bg-[#ff5f57]'
+                : 'bg-[rgba(15,23,42,0.18)] group-hover/controls:bg-[#ff5f57]'
+          "
           type="button"
           @click="closeWindow"
         />
         <button
           data-window-control-action
-          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 bg-[#febc2e] p-0 transition-[filter,transform] duration-[180ms] ease-in-out enabled:hover:scale-[1.06] enabled:hover:brightness-[0.96] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 p-0 transition-[background-color,filter,transform] duration-[180ms] ease-in-out enabled:hover:scale-[1.06] enabled:hover:brightness-[0.96] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+          :class="
+            isActive
+              ? 'bg-[#febc2e]'
+              : settingsStore.isDark
+                ? 'bg-[rgba(148,163,184,0.32)] enabled:group-hover/controls:bg-[#febc2e]'
+                : 'bg-[rgba(15,23,42,0.18)] enabled:group-hover/controls:bg-[#febc2e]'
+          "
           type="button"
           :disabled="!window.minimizable"
           :title="window.minimizable ? '最小化' : '最小化不可用'"
@@ -306,7 +341,14 @@ onUnmounted(stopInteraction)
         />
         <button
           data-window-control-action
-          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 bg-[#28c840] p-0 transition-[filter,transform] duration-[180ms] ease-in-out enabled:hover:scale-[1.06] enabled:hover:brightness-[0.96] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+          class="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-0 p-0 transition-[background-color,filter,transform] duration-[180ms] ease-in-out enabled:hover:scale-[1.06] enabled:hover:brightness-[0.96] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+          :class="
+            isActive
+              ? 'bg-[#28c840]'
+              : settingsStore.isDark
+                ? 'bg-[rgba(148,163,184,0.32)] enabled:group-hover/controls:bg-[#28c840]'
+                : 'bg-[rgba(15,23,42,0.18)] enabled:group-hover/controls:bg-[#28c840]'
+          "
           type="button"
           :disabled="!window.maximizable"
           :title="window.maximizable ? (window.isMaximized ? '还原' : '最大化') : '最大化不可用'"
@@ -319,15 +361,26 @@ onUnmounted(stopInteraction)
       <div v-else class="min-w-[36px]" />
 
       <div
-        class="pointer-events-none absolute left-1/2 flex max-w-[min(65%,calc(100%_-_140px))] min-w-0 translate-x-[-50%] items-center overflow-hidden text-ellipsis whitespace-nowrap font-600"
-        :class="settingsStore.isDark ? 'text-[#f8fafc]' : 'text-[#0f172a]'"
+        class="pointer-events-none absolute left-1/2 flex max-w-[min(65%,calc(100%_-_140px))] min-w-0 translate-x-[-50%] items-center overflow-hidden text-ellipsis whitespace-nowrap font-600 transition-colors duration-[180ms]"
+        :class="
+          settingsStore.isDark
+            ? isActive
+              ? 'text-[#f8fafc]'
+              : 'text-[rgba(148,163,184,0.68)]'
+            : isActive
+              ? 'text-[#0f172a]'
+              : 'text-[rgba(15,23,42,0.52)]'
+        "
       >
         <span class="overflow-hidden text-ellipsis">{{ window.title }}</span>
       </div>
 
       <div
-        class="flex min-w-[36px] items-center justify-end"
-        :class="isMacWindowControls ? 'gap-[8px]' : 'gap-0 -mr-[14px]'"
+        class="flex min-w-[36px] items-center justify-end transition-opacity duration-[180ms]"
+        :class="[
+          isMacWindowControls ? 'gap-[8px]' : 'gap-0 -mr-[14px]',
+          isActive ? 'opacity-100' : 'opacity-60 hover:opacity-100',
+        ]"
         @pointerdown.stop
       >
         <button
