@@ -21,6 +21,7 @@ export type RuntimeSessionPurpose =
   | 'cronTask'
   | 'processManagement'
   | 'portInspection'
+  | 'systemd'
   | 'aiAgent'
 
 export interface RuntimeSessionSummary {

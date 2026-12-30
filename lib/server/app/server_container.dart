@@ -79,6 +79,8 @@ import 'package:host_deck/server/features/settings/settings_controller.dart';
 import 'package:host_deck/server/features/system/monitor_history_service.dart';
 import 'package:host_deck/server/features/system/monitor_service.dart';
 import 'package:host_deck/server/features/system/system_controller.dart';
+import 'package:host_deck/server/features/systemd/systemd_controller.dart';
+import 'package:host_deck/server/features/systemd/systemd_service.dart';
 import 'package:host_deck/server/features/terminal/terminal_controller.dart';
 import 'package:host_deck/server/features/terminal/terminal_snippet_repository.dart';
 import 'package:host_deck/server/routes/api_routes.dart';
@@ -303,6 +305,9 @@ class ServerContainer {
         dockerContainerService: getIt<DockerContainerService>(),
       ),
     );
+    getIt.registerLazySingleton<SystemdService>(
+      () => SystemdService(getIt<SshRepository>()),
+    );
     getIt.registerLazySingleton<SharedSshSessionResolver>(
       () => SharedSshSessionResolver(
         getIt<SshService>(),
@@ -489,6 +494,10 @@ class ServerContainer {
         processController: ProcessController(
           getIt<SshService>(),
           getIt<ProcessService>(),
+        ),
+        systemdController: SystemdController(
+          getIt<SshService>(),
+          getIt<SystemdService>(),
         ),
         runtimeController: RuntimeController(getIt<SshService>()),
         serverMetricsController: ServerMetricsController(

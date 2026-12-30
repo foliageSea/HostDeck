@@ -17,7 +17,7 @@ import {
   Time,
 } from '@vicons/carbon'
 import { LogoDocker } from '@vicons/ionicons5'
-import { Network, ScrollText } from '@lucide/vue'
+import { Cog, Network, ScrollText } from '@lucide/vue'
 import type { Component } from 'vue'
 import { themedAppIconMap } from '@/lib/app-icons'
 import type { AppIconKey } from '@/types/desktop'
@@ -51,6 +51,7 @@ const iconMap: Record<AppIconKey, Component> = {
   'realtime-log': ScrollText,
   process: Activity,
   ports: Network,
+  systemd: Cog,
   'port-forward': Connect,
   'secure-browser': ApplicationWeb,
   runtime: ApplicationWeb,
@@ -68,7 +69,7 @@ const iconImageSrc = computed(() => {
   if (props.name === 'ai-agent' || props.name === 'code-server') {
     return themedAppIconMap[props.name]
   }
-  if (props.name === 'process' || props.name === 'ports') {
+  if (props.name === 'process' || props.name === 'ports' || props.name === 'systemd') {
     return themedAppIconMap[props.name]
   }
   return null

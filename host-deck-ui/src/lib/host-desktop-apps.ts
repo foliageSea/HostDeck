@@ -20,6 +20,7 @@ import OperationLogsView from '@/views/OperationLogs/index.vue'
 import RealtimeLogsView from '@/views/RealtimeLogs/index.vue'
 import PortForwardView from '@/views/PortForward/index.vue'
 import PortsView from '@/views/Ports/index.vue'
+import SystemdView from '@/views/Systemd/index.vue'
 import SecureBrowserView from '@/views/SecureBrowser/index.vue'
 import ProcessesView from '@/views/Processes/index.vue'
 import RuntimeSessionsView from '@/views/RuntimeSessions/index.vue'
@@ -42,6 +43,7 @@ export const defaultDockAppIds: DesktopAppId[] = [
   'cron-tasks',
   'processes',
   'ports',
+  'systemd',
   'dashboard',
 ]
 
@@ -289,6 +291,17 @@ export function createHostDesktopApps(): AppConfig[] {
       height: 720,
       minWidth: 880,
       minHeight: 520,
+      showInLaunchpad: true,
+    },
+    systemd: {
+      id: 'systemd',
+      title: '服务管理',
+      icon: 'systemd',
+      component: SystemdView,
+      width: 1220,
+      height: 740,
+      minWidth: 900,
+      minHeight: 540,
       showInLaunchpad: true,
     },
     dashboard: {

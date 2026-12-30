@@ -548,6 +548,33 @@ List<_OperationPolicy> _policies(
   _OperationPolicy('POST', r'api/processes/([^/]+)/kill', 'process', 'kill'),
   _OperationPolicy(
     'POST',
+    r'api/systemd/services/([^/]+)/action',
+    'systemd',
+    'serviceAction',
+    targetResolver: (request, data, policy) {
+      final rawUnit = policy.targetFromPath(request.url.path) ?? '';
+      final unit = rawUnit.isNotEmpty ? Uri.decodeComponent(rawUnit) : '';
+      final action = data?['action']?.toString().trim() ?? '';
+      if (unit.isNotEmpty && action.isNotEmpty) return '$unit ($action)';
+      return unit.isNotEmpty ? unit : null;
+    },
+  ),
+  _OperationPolicy(
+    'POST',
+    r'api/systemd/daemon-reload',
+    'systemd',
+    'daemonReload',
+    targetResolver: (request, _, _) =>
+        request.url.queryParameters['scope'] == 'user' ? 'user' : 'system',
+  ),
+  _OperationPolicy(
+    'PUT',
+    r'api/systemd/services/([^/]+)/unit-file',
+    'systemd',
+    'updateUnitFile',
+  ),
+  _OperationPolicy(
+    'POST',
     r'api/port-forwards',
     'portForward',
     'create',

@@ -31,6 +31,7 @@ const categoryOptions: SelectOption[] = [
   { label: '端口转发', value: 'portForward' },
   { label: '安全浏览器', value: 'secureBrowser' },
   { label: '进程', value: 'process' },
+  { label: '系统服务', value: 'systemd' },
 ]
 const statusOptions: SelectOption[] = [
   { label: '全部状态', value: '' },
@@ -46,6 +47,7 @@ const categoryLabels: Record<string, string> = {
   portForward: '端口转发',
   secureBrowser: '安全浏览器',
   process: '进程',
+  systemd: '系统服务',
   server: '保存主机',
 }
 const actionLabels: Record<string, string> = {
@@ -83,6 +85,9 @@ const actionLabels: Record<string, string> = {
   delete: '删除',
   stopTunnel: '停止代理',
   disconnect: '断开连接',
+  daemonReload: '重载 systemd 配置',
+  serviceAction: '服务控制',
+  updateUnitFile: '修改 Unit 配置',
   cron_create: '创建定时任务',
   cron_delete: '删除定时任务',
   cron_list: '查看定时任务',

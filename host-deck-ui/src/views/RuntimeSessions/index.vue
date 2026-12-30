@@ -66,6 +66,7 @@ const purposeLabels: Record<RuntimeSessionPurpose, string> = {
   cronTask: '定时任务',
   processManagement: '进程管理',
   portInspection: '端口占用',
+  systemd: '服务管理',
   aiAgent: 'AI Agent',
 }
 const clientRows = computed<RuntimeClientRow[]>(() => {
