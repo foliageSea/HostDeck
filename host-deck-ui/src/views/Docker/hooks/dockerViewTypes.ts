@@ -3,6 +3,9 @@ export interface DockerViewProps {
   connectionId?: string
   host?: string
   username?: string
+  initialTab?: DockerTabName
+  initialContainerKeyword?: string
+  focusToken?: number
 }
 
 export type DockerTabName =

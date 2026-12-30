@@ -12,6 +12,7 @@ import 'package:host_deck/server/features/logs/server_log_controller.dart';
 import 'package:host_deck/server/features/operation_logs/operation_log_controller.dart';
 import 'package:host_deck/server/features/port_forwards/port_forward_controller.dart';
 import 'package:host_deck/server/features/port_forwards/secure_browser_tunnel_controller.dart';
+import 'package:host_deck/server/features/ports/port_controller.dart';
 import 'package:host_deck/server/features/processes/process_controller.dart';
 import 'package:host_deck/server/features/runtime/runtime_controller.dart';
 import 'package:host_deck/server/features/servers/server_controller.dart';
@@ -31,6 +32,7 @@ import 'package:host_deck/server/routes/log_routes.dart';
 import 'package:host_deck/server/routes/operation_log_routes.dart';
 import 'package:host_deck/server/routes/port_forward_routes.dart';
 import 'package:host_deck/server/routes/secure_browser_tunnel_routes.dart';
+import 'package:host_deck/server/routes/port_routes.dart';
 import 'package:host_deck/server/routes/process_routes.dart';
 import 'package:host_deck/server/routes/runtime_routes.dart';
 import 'package:host_deck/server/routes/server_routes.dart';
@@ -52,6 +54,7 @@ class ApiRoutes {
   final ServerController serverController;
   final DockerController dockerController;
   final CronTaskController cronTaskController;
+  final PortController portController;
   final ProcessController processController;
   final RuntimeController runtimeController;
   final ServerMetricsController serverMetricsController;
@@ -73,6 +76,7 @@ class ApiRoutes {
     required this.serverController,
     required this.dockerController,
     required this.cronTaskController,
+    required this.portController,
     required this.processController,
     required this.runtimeController,
     required this.serverMetricsController,
@@ -96,6 +100,7 @@ class ApiRoutes {
     registerSecureBrowserTunnelRoutes(router, secureBrowserTunnelController);
     registerCodeServerRoutes(router, codeServerController);
     registerSystemRoutes(router, systemController);
+    registerPortRoutes(router, portController);
     registerProcessRoutes(router, processController);
     registerFileRoutes(router, fileController);
     registerOperationLogRoutes(router, operationLogController);

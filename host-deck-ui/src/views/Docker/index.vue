@@ -24,6 +24,7 @@ import DockerOverviewTab from './components/DockerOverviewTab.vue'
 import DockerSettingsTab from './components/DockerSettingsTab.vue'
 import DockerRenameContainerModal from './components/DockerRenameContainerModal.vue'
 import DockerVolumesTab from './components/DockerVolumesTab.vue'
+import type { DockerTabName } from './hooks/dockerViewTypes'
 import { useDockerView, type DockerViewController } from './hooks/useDockerView'
 
 const props = defineProps<{
@@ -31,6 +32,9 @@ const props = defineProps<{
   connectionId?: string
   host?: string
   username?: string
+  initialTab?: DockerTabName
+  initialContainerKeyword?: string
+  focusToken?: number
 }>()
 
 const settingsStore = useSettingsStore()

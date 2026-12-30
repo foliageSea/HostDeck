@@ -63,6 +63,8 @@ import 'package:host_deck/server/features/port_forwards/port_forward_service.dar
 import 'package:host_deck/server/features/port_forwards/secure_browser_tunnel_controller.dart';
 import 'package:host_deck/server/features/port_forwards/secure_browser_tunnel_service.dart';
 import 'package:host_deck/server/features/port_forwards/chrome_launcher.dart';
+import 'package:host_deck/server/features/ports/port_controller.dart';
+import 'package:host_deck/server/features/ports/port_service.dart';
 import 'package:host_deck/server/features/processes/process_controller.dart';
 import 'package:host_deck/server/features/processes/process_service.dart';
 import 'package:host_deck/server/features/runtime/runtime_controller.dart';
@@ -295,6 +297,12 @@ class ServerContainer {
     getIt.registerLazySingleton<ProcessService>(
       () => ProcessService(getIt<SshRepository>()),
     );
+    getIt.registerLazySingleton<PortService>(
+      () => PortService(
+        getIt<SshRepository>(),
+        dockerContainerService: getIt<DockerContainerService>(),
+      ),
+    );
     getIt.registerLazySingleton<SharedSshSessionResolver>(
       () => SharedSshSessionResolver(
         getIt<SshService>(),
@@ -473,6 +481,10 @@ class ServerContainer {
           getIt<SshService>(),
           getIt<CronTaskRepository>(),
           getIt<CronTaskService>(),
+        ),
+        portController: PortController(
+          getIt<SshService>(),
+          getIt<PortService>(),
         ),
         processController: ProcessController(
           getIt<SshService>(),

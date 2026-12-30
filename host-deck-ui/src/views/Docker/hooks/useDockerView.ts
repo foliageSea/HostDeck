@@ -57,12 +57,12 @@ export function useDockerView(props: DockerViewProps) {
   } as const
   let composeCleanupPromise: Promise<void> | null = null
 
-  const activeTab = ref<DockerTabName>('overview')
+  const activeTab = ref<DockerTabName>(props.initialTab ?? 'overview')
   const loading = ref(false)
   const dockerAvailable = ref<boolean | null>(null)
   const loadedTabs = ref<Record<DockerTabName, boolean>>(createLoadedTabs())
   const containers = ref<DockerContainer[]>([])
-  const containerSearchKeyword = ref('')
+  const containerSearchKeyword = ref(props.initialContainerKeyword ?? '')
   const containerStatusFilter = ref<DockerContainerStatusFilter>('all')
   const containerComposeProjectFilter = ref('')
   const containerPage = ref(1)
@@ -1726,6 +1726,19 @@ export function useDockerView(props: DockerViewProps) {
       void refreshTabsAfterChange('images')
     }
   }
+
+  watch(
+    () => [props.initialTab, props.initialContainerKeyword, props.focusToken] as const,
+    ([nextTab, nextKeyword]) => {
+      if (typeof nextKeyword === 'string' && nextKeyword.trim()) {
+        containerSearchKeyword.value = nextKeyword.trim()
+      }
+      if (nextTab) {
+        activeTab.value = nextTab
+        void loadTabData(nextTab)
+      }
+    },
+  )
 
   onMounted(() => {
     void loadTabData(activeTab.value)

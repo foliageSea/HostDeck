@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NButton, NTag, type DataTableColumns } from 'naive-ui'
 import { processApi, type ProcessInfo } from '@/api/process'
 import { getUiApi } from '@/lib/ui'
 import { useSshStore } from '@/stores/ssh'
 
+const props = defineProps<{
+  initialKeyword?: string
+  focusToken?: number
+}>()
+
 const sshStore = useSshStore()
 
 const loading = ref(false)
 const killingPid = ref<number | null>(null)
-const keyword = ref('')
+const keyword = ref(props.initialKeyword ?? '')
 const processes = ref<ProcessInfo[]>([])
 const refreshAt = ref<Date | null>(null)
 const sessionConnectionIds = new Set<string>()
@@ -172,6 +177,15 @@ function confirmKill(process: ProcessInfo) {
     },
   })
 }
+
+watch(
+  () => [props.initialKeyword, props.focusToken] as const,
+  ([nextKeyword]) => {
+    if (typeof nextKeyword === 'string' && nextKeyword.trim()) {
+      keyword.value = nextKeyword.trim()
+    }
+  },
+)
 
 onMounted(() => {
   if (hasConnection.value) {

@@ -19,6 +19,7 @@ import MediaViewerView from '@/views/MediaViewer/index.vue'
 import OperationLogsView from '@/views/OperationLogs/index.vue'
 import RealtimeLogsView from '@/views/RealtimeLogs/index.vue'
 import PortForwardView from '@/views/PortForward/index.vue'
+import PortsView from '@/views/Ports/index.vue'
 import SecureBrowserView from '@/views/SecureBrowser/index.vue'
 import ProcessesView from '@/views/Processes/index.vue'
 import RuntimeSessionsView from '@/views/RuntimeSessions/index.vue'
@@ -40,6 +41,7 @@ export const defaultDockAppIds: DesktopAppId[] = [
   'realtime-logs',
   'cron-tasks',
   'processes',
+  'ports',
   'dashboard',
 ]
 
@@ -275,6 +277,17 @@ export function createHostDesktopApps(): AppConfig[] {
       width: 1120,
       height: 720,
       minWidth: 860,
+      minHeight: 520,
+      showInLaunchpad: true,
+    },
+    ports: {
+      id: 'ports',
+      title: '端口占用',
+      icon: 'ports',
+      component: PortsView,
+      width: 1180,
+      height: 720,
+      minWidth: 880,
       minHeight: 520,
       showInLaunchpad: true,
     },

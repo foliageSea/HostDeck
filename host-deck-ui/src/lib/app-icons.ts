@@ -11,6 +11,7 @@ import logoutIconUrl from '@/assets/mac-tahoe/src/apps/scalable/log-out.svg'
 import mediaIconUrl from '@/assets/mac-tahoe/src/apps/scalable/eog.svg'
 import operationLogIconUrl from '@/assets/operation-log.svg'
 import portForwardIconUrl from '@/assets/mac-tahoe/src/apps/22/network-connect.svg'
+import portsIconUrl from '@/assets/ports.svg'
 import processManagerIconUrl from '@/assets/process-manager.svg'
 import secureBrowserIconUrl from '@/assets/mac-tahoe/src/apps/scalable/web-browser.svg'
 import realtimeLogIconUrl from '@/assets/realtime-log.svg'
@@ -34,6 +35,7 @@ export const themedAppIconMap: Record<AppIconKey, string> = {
   'operation-log': operationLogIconUrl,
   'realtime-log': realtimeLogIconUrl,
   process: processManagerIconUrl,
+  ports: portsIconUrl,
   'port-forward': portForwardIconUrl,
   'secure-browser': secureBrowserIconUrl,
   runtime: runtimeIconUrl,

@@ -66,6 +66,7 @@ enum SshSessionPurpose {
   agent,
   cronTask,
   processManagement,
+  portInspection,
   aiAgent,
   codeServer,
 }

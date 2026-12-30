@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   Copy,
   ExternalLink,
@@ -36,6 +36,17 @@ import { getUiApi } from '@/lib/ui'
 import { useInitialFlowFit } from '@/hooks/useInitialFlowFit'
 import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
+
+const props = defineProps<{
+  draftForward?: {
+    protocol?: PortForwardProtocol
+    name?: string
+    remoteHost?: string
+    remotePort?: number
+    localPort?: number
+  }
+  focusToken?: number
+}>()
 
 const settingsStore = useSettingsStore()
 const sshStore = useSshStore()
@@ -402,8 +413,35 @@ async function copyLocalUrl(rule: PortForwardRule) {
   getUiApi().message.success('访问地址已复制。')
 }
 
+function openCreateDialogWithDraft(draft: NonNullable<typeof props.draftForward>) {
+  resetForm()
+  if (draft.protocol) form.protocol = draft.protocol
+  if (draft.name) form.name = draft.name
+  if (draft.remoteHost) form.remoteHost = draft.remoteHost
+  if (typeof draft.remotePort === 'number' && Number.isInteger(draft.remotePort)) {
+    form.remotePort = draft.remotePort
+  }
+  if (typeof draft.localPort === 'number' && Number.isInteger(draft.localPort)) {
+    form.localPort = draft.localPort
+  }
+  dialogVisible.value = true
+  void nextTick(() => formRef.value?.restoreValidation())
+}
+
+watch(
+  () => [props.draftForward, props.focusToken] as const,
+  ([draft]) => {
+    if (draft) {
+      openCreateDialogWithDraft(draft)
+    }
+  },
+)
+
 onMounted(() => {
   void fetchRules()
+  if (props.draftForward) {
+    openCreateDialogWithDraft(props.draftForward)
+  }
 })
 </script>
 

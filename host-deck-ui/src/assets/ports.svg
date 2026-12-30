@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="端口占用">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="6" x2="64" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#354150"/>
+      <stop offset="1" stop-color="#141820"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="20" y1="8" x2="64" y2="70" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="34" y1="30" x2="94" y2="98" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#0EA5E9"/>
+      <stop offset="1" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="64" y1="30" x2="64" y2="62" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#bg)"/>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="29.25" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
+
+  <circle cx="64" cy="64" r="30" fill="#0EA5E9" opacity="0.45" filter="url(#glow)"/>
+
+  <!-- outer port socket card -->
+  <rect x="28" y="34" width="72" height="60" rx="16" fill="url(#hub)" filter="url(#drop)"/>
+  <rect x="28" y="34" width="72" height="30" rx="16" fill="url(#shine)"/>
+  <rect x="28.75" y="34.75" width="70.5" height="58.5" rx="15.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+
+  <!-- ethernet / port slot silhouette -->
+  <path d="M44 50h40a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H74v5a3 3 0 0 1-3 3H57a3 3 0 0 1-3-3v-5H44a4 4 0 0 1-4-4V54a4 4 0 0 1 4-4z" fill="#0F172A" fill-opacity="0.62"/>
+
+  <!-- active port pins -->
+  <g fill="#E0F2FE">
+    <rect x="48" y="54" width="4" height="10" rx="2"/>
+    <rect x="56" y="54" width="4" height="10" rx="2"/>
+    <rect x="64" y="54" width="4" height="10" rx="2"/>
+    <rect x="72" y="54" width="4" height="10" rx="2"/>
+    <rect x="80" y="54" width="4" height="10" rx="2"/>
+  </g>
+
+  <!-- status LEDs -->
+  <circle cx="43" cy="43" r="3.5" fill="#4ADE80"/>
+  <circle cx="85" cy="43" r="3.5" fill="#FBBF24"/>
+</svg>
