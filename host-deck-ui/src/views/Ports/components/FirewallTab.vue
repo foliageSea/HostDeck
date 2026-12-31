@@ -335,7 +335,7 @@ async function executeDeleteRule(rule: FirewallRule, force: boolean) {
             v-if="snapshot.backend === 'firewalld' && zoneOptions.length"
             :value="snapshot.activeZone"
             size="small"
-            class="w-[126px]"
+            class="w-[136px]"
             :options="zoneOptions"
             @update:value="(z: string) => emit('refresh', z)"
           />
@@ -443,10 +443,10 @@ async function executeDeleteRule(rule: FirewallRule, force: boolean) {
 
         <NInput
           v-model:value="keyword"
-          clearable
+          :clearable="Boolean(keyword)"
           size="small"
-          class="w-[220px]"
-          placeholder="搜索端口、服务、来源 IP、备注…"
+          class="w-[244px]"
+          placeholder="端口 / 来源 / 备注"
         >
           <template #prefix><Search :size="13" class="opacity-55" /></template>
         </NInput>

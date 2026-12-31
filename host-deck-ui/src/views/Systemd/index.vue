@@ -425,10 +425,10 @@ onBeforeUnmount(() => {
 
         <NInput
           v-model:value="keyword"
-          clearable
+          :clearable="Boolean(keyword)"
           size="small"
           class="sd-search"
-          placeholder="搜索服务名、描述…"
+          placeholder="服务名 / 描述"
         >
           <template #prefix>
             <Search :size="14" class="opacity-55" />
@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
 }
 
 .sd-search {
-  width: 200px;
+  width: 228px;
 }
 
 .sd-list-head {

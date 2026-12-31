@@ -536,10 +536,10 @@ onBeforeUnmount(() => {
 
           <NInput
             v-model:value="keyword"
-            clearable
+            :clearable="Boolean(keyword)"
             size="small"
             class="ports-search"
-            placeholder="端口、地址、进程、容器…"
+            placeholder="端口 / 进程 / 容器"
           >
             <template #prefix>
               <Search :size="14" class="opacity-55" />
@@ -975,7 +975,7 @@ onBeforeUnmount(() => {
 }
 
 .ports-search {
-  width: 210px;
+  width: 236px;
 }
 
 .ports-list-head {

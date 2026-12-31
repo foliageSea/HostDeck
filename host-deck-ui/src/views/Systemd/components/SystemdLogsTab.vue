@@ -222,13 +222,13 @@ onBeforeUnmount(stopStream)
         <NSelect
           v-model:value="linesLimit"
           size="tiny"
-          class="w-[86px]"
+          class="w-[98px]"
           :options="linesOptions"
         />
         <NSelect
           v-model:value="priority"
           size="tiny"
-          class="w-[100px]"
+          class="w-[116px]"
           :options="priorityOptions"
         />
         <NButton
@@ -249,9 +249,9 @@ onBeforeUnmount(stopStream)
         <NInput
           v-model:value="keyword"
           size="tiny"
-          clearable
-          class="w-[130px]"
-          placeholder="过滤日志…"
+          :clearable="Boolean(keyword)"
+          class="w-[160px]"
+          placeholder="过滤日志"
         >
           <template #prefix><Search :size="12" class="opacity-55" /></template>
         </NInput>
