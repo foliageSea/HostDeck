@@ -68,6 +68,7 @@ enum SshSessionPurpose {
   processManagement,
   portInspection,
   systemd,
+  firewall,
   aiAgent,
   codeServer,
 }

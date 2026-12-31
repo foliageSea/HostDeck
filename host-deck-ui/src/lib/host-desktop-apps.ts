@@ -284,7 +284,7 @@ export function createHostDesktopApps(): AppConfig[] {
     },
     ports: {
       id: 'ports',
-      title: '端口占用',
+      title: '端口与防火墙',
       icon: 'ports',
       component: PortsView,
       width: 1180,

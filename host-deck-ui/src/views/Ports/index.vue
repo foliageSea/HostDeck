@@ -9,8 +9,10 @@ import {
   Network,
   RefreshCw,
   Search,
+  Shield,
   ShieldAlert,
 } from '@lucide/vue'
+import { firewallApi, type FirewallSnapshot } from '@/api/firewall'
 import { portForwardApi, type PortForwardRule } from '@/api/port-forward'
 import { portApi, type ListeningPort, type ListeningPortSnapshot } from '@/api/ports'
 import { processApi } from '@/api/process'
@@ -22,6 +24,7 @@ import { getUiApi } from '@/lib/ui'
 import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
+import FirewallTab, { type FirewallDraftRule } from './components/FirewallTab.vue'
 import PortDetailPanel from './components/PortDetailPanel.vue'
 import {
   ensurePortHttpForward,
@@ -30,6 +33,7 @@ import {
   formatListeningEndpoint,
   portRowKey,
   resolveForwardTargetHost,
+  resolvePortFirewallStatus,
   sortListeningPorts,
   suggestForwardName,
   type PortFilterState,
@@ -38,6 +42,7 @@ import {
 } from './helpers'
 
 type QuickScope = 'all' | 'exposed' | 'loopback' | 'docker'
+type ActiveViewTab = 'ports' | 'firewall'
 
 const sshStore = useSshStore()
 const desktopStore = useDesktopStore()
@@ -47,10 +52,16 @@ const rootRef = ref<HTMLElement | null>(null)
 const { width: containerWidth } = useElementSize(rootRef)
 const isWideLayout = computed(() => containerWidth.value === 0 || containerWidth.value >= 920)
 
+const activeView = ref<ActiveViewTab>('ports')
 const loading = ref(false)
+const firewallLoading = ref(false)
 const forwardingKey = ref<string | null>(null)
 const killingPid = ref<number | null>(null)
 const snapshot = ref<ListeningPortSnapshot | null>(null)
+const firewallSnapshot = ref<FirewallSnapshot | null>(null)
+const firewallKeyword = ref('')
+const firewallDraftRule = ref<FirewallDraftRule | null>(null)
+const firewallDraftToken = ref(0)
 const forwardRules = ref<PortForwardRule[]>([])
 const refreshAt = ref<Date | null>(null)
 const selectedKey = ref<string | null>(null)
@@ -118,6 +129,10 @@ const selectedPort = computed(
 
 const selectedForwards = computed(() =>
   selectedPort.value ? findMatchingPortForwards(selectedPort.value, forwardRules.value) : [],
+)
+
+const selectedFirewallStatus = computed(() =>
+  selectedPort.value ? resolvePortFirewallStatus(selectedPort.value, firewallSnapshot.value) : undefined,
 )
 
 const showInspector = computed(
@@ -317,6 +332,39 @@ function confirmKillProcess(item: ListeningPort) {
   })
 }
 
+function handleAllowPortInFirewall(item: ListeningPort) {
+  firewallKeyword.value = String(item.port)
+  firewallDraftRule.value = {
+    port: String(item.port),
+    protocol: item.protocol,
+    action: 'allow',
+    comment: suggestForwardName(item),
+  }
+  firewallDraftToken.value = Date.now()
+  activeView.value = 'firewall'
+  narrowInspectorOpen.value = false
+}
+
+function handleInspectPortInFirewall(item: ListeningPort) {
+  firewallKeyword.value = String(item.port)
+  activeView.value = 'firewall'
+  narrowInspectorOpen.value = false
+}
+
+async function fetchFirewall(zone?: string) {
+  const connectionId = sshStore.connectionId
+  if (!connectionId) return
+  firewallLoading.value = true
+  sessionConnectionIds.add(connectionId)
+  try {
+    firewallSnapshot.value = await firewallApi.status(connectionId, zone)
+  } catch {
+    // Keep port inspection functional even if firewall probing fails.
+  } finally {
+    firewallLoading.value = false
+  }
+}
+
 async function fetchPorts() {
   const connectionId = sshStore.connectionId
   if (!connectionId) {
@@ -327,17 +375,29 @@ async function fetchPorts() {
   loading.value = true
   sessionConnectionIds.add(connectionId)
   try {
-    const [portSnapshot, rules] = await Promise.all([
+    const [portSnapshot, rules, fwSnapshot] = await Promise.all([
       portApi.list(connectionId),
       portForwardApi.list().catch(() => [] as PortForwardRule[]),
+      firewallApi.status(connectionId, firewallSnapshot.value?.activeZone ?? undefined).catch(() => null),
     ])
     snapshot.value = portSnapshot
     forwardRules.value = rules
+    if (fwSnapshot) {
+      firewallSnapshot.value = fwSnapshot
+    }
     refreshAt.value = new Date()
   } catch (error) {
     getUiApi().message.error(error instanceof Error ? error.message : '加载端口占用失败。')
   } finally {
     loading.value = false
+  }
+}
+
+function handleRefreshActive() {
+  if (activeView.value === 'firewall') {
+    void fetchFirewall(firewallSnapshot.value?.activeZone ?? undefined)
+  } else {
+    void fetchPorts()
   }
 }
 
@@ -350,6 +410,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   for (const connectionId of sessionConnectionIds) {
     void portApi.closeSession(connectionId).catch(() => undefined)
+    void firewallApi.closeSession(connectionId).catch(() => undefined)
   }
 })
 </script>
@@ -365,12 +426,39 @@ onBeforeUnmount(() => {
       <div class="flex min-w-0 flex-wrap items-center gap-[12px]">
         <div class="flex items-center gap-[10px]">
           <div class="ports-title-icon">
-            <Network :size="18" />
+            <Shield v-if="activeView === 'firewall'" :size="18" />
+            <Network v-else :size="18" />
           </div>
-          <h1 class="m-0 text-[18px] font-700 leading-tight">端口占用</h1>
+          <div class="view-switcher" role="tablist" aria-label="网络与防火墙视图">
+            <button
+              type="button"
+              role="tab"
+              class="view-tab-btn"
+              :class="{ active: activeView === 'ports' }"
+              :aria-selected="activeView === 'ports'"
+              @click="activeView = 'ports'"
+            >
+              端口占用
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="view-tab-btn"
+              :class="{ active: activeView === 'firewall' }"
+              :aria-selected="activeView === 'firewall'"
+              @click="activeView = 'firewall'"
+            >
+              <span>防火墙</span>
+              <i
+                v-if="firewallSnapshot?.active"
+                class="fw-live-dot"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
 
-        <nav class="scope-pills" aria-label="监听范围筛选">
+        <nav v-if="activeView === 'ports'" class="scope-pills" aria-label="监听范围筛选">
           <button
             type="button"
             class="scope-pill"
@@ -418,44 +506,46 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="flex flex-wrap items-center justify-end gap-[8px]">
-        <div class="proto-segment" role="group" aria-label="协议筛选">
-          <button
-            type="button"
-            class="proto-btn"
-            :class="{ active: protocolFilter === 'any' }"
-            @click="protocolFilter = 'any'"
-          >
-            全部
-          </button>
-          <button
-            type="button"
-            class="proto-btn"
-            :class="{ active: protocolFilter === 'tcp' }"
-            @click="protocolFilter = 'tcp'"
-          >
-            TCP
-          </button>
-          <button
-            type="button"
-            class="proto-btn"
-            :class="{ active: protocolFilter === 'udp' }"
-            @click="protocolFilter = 'udp'"
-          >
-            UDP
-          </button>
-        </div>
+        <template v-if="activeView === 'ports'">
+          <div class="proto-segment" role="group" aria-label="协议筛选">
+            <button
+              type="button"
+              class="proto-btn"
+              :class="{ active: protocolFilter === 'any' }"
+              @click="protocolFilter = 'any'"
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              class="proto-btn"
+              :class="{ active: protocolFilter === 'tcp' }"
+              @click="protocolFilter = 'tcp'"
+            >
+              TCP
+            </button>
+            <button
+              type="button"
+              class="proto-btn"
+              :class="{ active: protocolFilter === 'udp' }"
+              @click="protocolFilter = 'udp'"
+            >
+              UDP
+            </button>
+          </div>
 
-        <NInput
-          v-model:value="keyword"
-          clearable
-          size="small"
-          class="ports-search"
-          placeholder="端口、地址、进程、容器…"
-        >
-          <template #prefix>
-            <Search :size="14" class="opacity-55" />
-          </template>
-        </NInput>
+          <NInput
+            v-model:value="keyword"
+            clearable
+            size="small"
+            class="ports-search"
+            placeholder="端口、地址、进程、容器…"
+          >
+            <template #prefix>
+              <Search :size="14" class="opacity-55" />
+            </template>
+          </NInput>
+        </template>
 
         <NTooltip>
           <template #trigger>
@@ -463,10 +553,10 @@ onBeforeUnmount(() => {
               circle
               secondary
               size="small"
-              :loading="loading"
+              :loading="activeView === 'firewall' ? firewallLoading : loading"
               :disabled="!hasConnection"
-              aria-label="刷新端口占用"
-              @click="fetchPorts"
+              aria-label="刷新"
+              @click="handleRefreshActive"
             >
               <template #icon><RefreshCw :size="15" /></template>
             </NButton>
@@ -476,8 +566,22 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
+    <!-- Firewall Workspace -->
+    <FirewallTab
+      v-if="activeView === 'firewall'"
+      class="min-h-0 flex-1"
+      :connection-id="sshStore.connectionId"
+      :snapshot="firewallSnapshot"
+      :loading="firewallLoading"
+      :initial-keyword="firewallKeyword"
+      :draft-rule="firewallDraftRule"
+      :draft-token="firewallDraftToken"
+      @refresh="(zone) => fetchFirewall(zone)"
+      @updated="(next) => (firewallSnapshot = next)"
+    />
+
     <!-- Main Master-Detail Workspace -->
-    <div class="ports-workspace relative flex min-h-0 flex-1 overflow-hidden">
+    <div v-else class="ports-workspace relative flex min-h-0 flex-1 overflow-hidden">
       <section class="flex min-w-0 flex-1 flex-col overflow-hidden" aria-label="监听端口列表">
         <!-- Sticky Column Header -->
         <div class="ports-list-head" role="row">
@@ -635,6 +739,9 @@ onBeforeUnmount(() => {
         class="w-[324px] flex-none"
         :port="selectedPort"
         :matched-forwards="selectedForwards"
+        :firewall-status="selectedFirewallStatus"
+        :firewall-backend="firewallSnapshot?.backend"
+        :firewall-can-manage="firewallSnapshot?.canManage"
         :has-connection="hasConnection"
         :forwarding="selectedPort ? forwardingKey === portRowKey(selectedPort) : false"
         :killing="selectedPort ? killingPid === selectedPort.pid : false"
@@ -644,6 +751,8 @@ onBeforeUnmount(() => {
         @open-http-forward="openHttpForwardRule"
         @open-tcp-forward="openTcpForwardDraft"
         @kill-process="confirmKillProcess"
+        @allow-in-firewall="handleAllowPortInFirewall"
+        @inspect-firewall="handleInspectPortInFirewall"
       />
 
       <!-- Narrow Layout Overlay Inspector -->
@@ -658,6 +767,9 @@ onBeforeUnmount(() => {
             closable
             :port="selectedPort"
             :matched-forwards="selectedForwards"
+            :firewall-status="selectedFirewallStatus"
+            :firewall-backend="firewallSnapshot?.backend"
+            :firewall-can-manage="firewallSnapshot?.canManage"
             :has-connection="hasConnection"
             :forwarding="selectedPort ? forwardingKey === portRowKey(selectedPort) : false"
             :killing="selectedPort ? killingPid === selectedPort.pid : false"
@@ -669,6 +781,8 @@ onBeforeUnmount(() => {
             @open-http-forward="openHttpForwardRule"
             @open-tcp-forward="openTcpForwardDraft"
             @kill-process="confirmKillProcess"
+            @allow-in-firewall="handleAllowPortInFirewall"
+            @inspect-firewall="handleInspectPortInFirewall"
           />
         </div>
       </Transition>
@@ -734,6 +848,44 @@ onBeforeUnmount(() => {
 .is-dark .ports-title-icon {
   color: #38bdf8;
   background: rgba(14, 165, 233, 0.18);
+}
+
+.view-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.view-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.view-tab-btn.active {
+  background: var(--app-surface-elevated);
+  color: var(--app-text-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.fw-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
 }
 
 .scope-pills {

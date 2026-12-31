@@ -8,6 +8,7 @@ import 'package:host_deck/server/features/ai_agent/ai_agent_controller.dart';
 import 'package:host_deck/server/features/docker/docker_controller.dart';
 import 'package:host_deck/server/features/crontabs/cron_task_controller.dart';
 import 'package:host_deck/server/features/files/file_controller.dart';
+import 'package:host_deck/server/features/firewall/firewall_controller.dart';
 import 'package:host_deck/server/features/logs/server_log_controller.dart';
 import 'package:host_deck/server/features/operation_logs/operation_log_controller.dart';
 import 'package:host_deck/server/features/port_forwards/port_forward_controller.dart';
@@ -29,6 +30,7 @@ import 'package:host_deck/server/routes/ai_agent_routes.dart';
 import 'package:host_deck/server/routes/docker_routes.dart';
 import 'package:host_deck/server/routes/cron_task_routes.dart';
 import 'package:host_deck/server/routes/file_routes.dart';
+import 'package:host_deck/server/routes/firewall_routes.dart';
 import 'package:host_deck/server/routes/log_routes.dart';
 import 'package:host_deck/server/routes/operation_log_routes.dart';
 import 'package:host_deck/server/routes/port_forward_routes.dart';
@@ -50,6 +52,7 @@ class ApiRoutes {
   final AiAgentController aiAgentController;
   final SystemController systemController;
   final FileController fileController;
+  final FirewallController firewallController;
   final OperationLogController operationLogController;
   final ServerLogController serverLogController;
   final TerminalController terminalController;
@@ -73,6 +76,7 @@ class ApiRoutes {
     required this.aiAgentController,
     required this.systemController,
     required this.fileController,
+    required this.firewallController,
     required this.operationLogController,
     required this.serverLogController,
     required this.terminalController,
@@ -105,6 +109,7 @@ class ApiRoutes {
     registerCodeServerRoutes(router, codeServerController);
     registerSystemRoutes(router, systemController);
     registerPortRoutes(router, portController);
+    registerFirewallRoutes(router, firewallController);
     registerProcessRoutes(router, processController);
     registerSystemdRoutes(router, systemdController);
     registerFileRoutes(router, fileController);

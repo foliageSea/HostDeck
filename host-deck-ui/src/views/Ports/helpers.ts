@@ -1,5 +1,8 @@
+import type { FirewallRule, FirewallSnapshot } from '@/api/firewall'
 import { portForwardApi, type PortForwardRule } from '@/api/port-forward'
 import type { ListeningPort, PortExposure } from '@/api/ports'
+
+export type PortFirewallStatus = 'allowed' | 'blocked' | 'loopback' | 'inactive' | 'unavailable'
 
 export interface PortFilterState {
   keyword: string
@@ -144,6 +147,91 @@ export function sortListeningPorts(
     if (left.port !== right.port) return left.port - right.port
     if (left.protocol !== right.protocol) return left.protocol.localeCompare(right.protocol)
     return left.address.localeCompare(right.address)
+  })
+}
+
+export function portSpecCoversPort(portSpec: string | null | undefined, targetPort: number): boolean {
+  if (!portSpec) return false
+  const trimmed = portSpec.trim()
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed) === targetPort
+  }
+  const range = trimmed.match(/^(\d+)[:-](\d+)$/)
+  if (range) {
+    const start = Number(range[1])
+    const end = Number(range[2])
+    return targetPort >= start && targetPort <= end
+  }
+  return false
+}
+
+const WELL_KNOWN_SERVICE_PORTS: Record<string, number[]> = {
+  ssh: [22],
+  openssh: [22],
+  http: [80],
+  https: [443],
+  dns: [53],
+  mysql: [3306],
+  postgresql: [5432],
+  redis: [6379],
+}
+
+export function resolvePortFirewallStatus(
+  port: ListeningPort,
+  firewall: FirewallSnapshot | null,
+): PortFirewallStatus {
+  if (port.exposure === 'loopback') {
+    return 'loopback'
+  }
+  if (!firewall || !firewall.available) {
+    return 'unavailable'
+  }
+  if (!firewall.active) {
+    return 'inactive'
+  }
+
+  for (const rule of firewall.rules) {
+    if (rule.direction !== 'in') continue
+    if (rule.protocol !== 'any' && rule.protocol !== port.protocol) continue
+
+    const portMatch = portSpecCoversPort(rule.port, port.port)
+    const servicePorts = rule.service ? WELL_KNOWN_SERVICE_PORTS[rule.service.toLowerCase()] : undefined
+    const serviceMatch = Boolean(servicePorts && servicePorts.includes(port.port))
+    if (!portMatch && !serviceMatch) continue
+
+    if (rule.action === 'deny' || rule.action === 'reject') {
+      return 'blocked'
+    }
+    if (rule.action === 'allow' || rule.action === 'limit') {
+      return 'allowed'
+    }
+  }
+
+  return firewall.defaultIncoming === 'allow' ? 'allowed' : 'blocked'
+}
+
+export function filterFirewallRules(
+  rules: FirewallRule[],
+  filters: { keyword: string; action: 'any' | 'allow' | 'deny' },
+): FirewallRule[] {
+  const query = filters.keyword.trim().toLowerCase()
+  return rules.filter((rule) => {
+    if (filters.action === 'allow' && rule.action !== 'allow' && rule.action !== 'limit') {
+      return false
+    }
+    if (filters.action === 'deny' && rule.action !== 'deny' && rule.action !== 'reject') {
+      return false
+    }
+    if (!query) return true
+    return [
+      rule.port ?? '',
+      rule.protocol,
+      rule.service ?? '',
+      rule.source,
+      rule.comment ?? '',
+      rule.action,
+      rule.raw,
+    ].some((field) => field.toLowerCase().includes(query))
   })
 }
 

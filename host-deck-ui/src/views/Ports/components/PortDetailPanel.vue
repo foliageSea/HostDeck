@@ -9,11 +9,15 @@ import {
   Globe,
   Lock,
   Network,
+  Shield,
   ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
   Terminal,
   Trash2,
   X,
 } from '@lucide/vue'
+import type { FirewallBackend } from '@/api/firewall'
 import type { PortForwardRule } from '@/api/port-forward'
 import type { ListeningPort } from '@/api/ports'
 import {
@@ -22,11 +26,18 @@ import {
 } from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
 import { useSettingsStore } from '@/stores/settings'
-import { formatListeningEndpoint, resolveForwardTargetHost } from '../helpers'
+import {
+  formatListeningEndpoint,
+  resolveForwardTargetHost,
+  type PortFirewallStatus,
+} from '../helpers'
 
 const props = defineProps<{
   port: ListeningPort | null
   matchedForwards: PortForwardRule[]
+  firewallStatus?: PortFirewallStatus
+  firewallBackend?: FirewallBackend
+  firewallCanManage?: boolean
   hasConnection: boolean
   forwarding: boolean
   killing: boolean
@@ -41,6 +52,8 @@ const emit = defineEmits<{
   openHttpForward: [rule: PortForwardRule]
   openTcpForward: [port: ListeningPort]
   killProcess: [port: ListeningPort]
+  allowInFirewall: [port: ListeningPort]
+  inspectFirewall: [port: ListeningPort]
 }>()
 
 const settingsStore = useSettingsStore()
@@ -153,6 +166,58 @@ function formatRuleAddress(rule: PortForwardRule) {
       </div>
 
       <div class="inspector-body app-scrollbar">
+        <!-- Firewall Status Linkage Section -->
+        <section
+          v-if="port.exposure !== 'loopback' && firewallStatus && firewallStatus !== 'unavailable'"
+          class="inspector-section"
+        >
+          <header class="inspector-section-title">
+            <Shield :size="14" />
+            <span>主机防火墙</span>
+            <span v-if="firewallBackend && firewallBackend !== 'none'" class="ml-auto font-mono text-[11px] opacity-65">
+              {{ firewallBackend.toUpperCase() }}
+            </span>
+          </header>
+          <div class="inspector-card flex items-center justify-between gap-[8px]">
+            <div class="flex min-w-0 items-center gap-[6px]">
+              <ShieldCheck
+                v-if="firewallStatus === 'allowed'"
+                :size="15"
+                class="flex-none text-[#22c55e]"
+              />
+              <ShieldAlert
+                v-else-if="firewallStatus === 'blocked'"
+                :size="15"
+                class="flex-none text-[#f59e0b]"
+              />
+              <ShieldOff v-else :size="15" class="flex-none opacity-55" />
+              <span class="truncate text-[12px] font-600">
+                {{
+                  firewallStatus === 'allowed'
+                    ? '规则已放行入站'
+                    : firewallStatus === 'blocked'
+                      ? '入站未放行'
+                      : '防火墙未启用'
+                }}
+              </span>
+            </div>
+            <div class="flex flex-none items-center gap-[6px]">
+              <NButton
+                v-if="firewallStatus === 'blocked' && firewallCanManage"
+                size="tiny"
+                type="primary"
+                secondary
+                @click="emit('allowInFirewall', port)"
+              >
+                放行端口
+              </NButton>
+              <NButton size="tiny" quaternary @click="emit('inspectFirewall', port)">
+                {{ firewallStatus === 'inactive' ? '去配置' : '查看规则' }}
+              </NButton>
+            </div>
+          </div>
+        </section>
+
         <!-- Docker Container Section -->
         <section v-if="port.dockerContainer" class="inspector-section">
           <header class="inspector-section-title">

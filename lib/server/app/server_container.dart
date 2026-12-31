@@ -52,6 +52,8 @@ import 'package:host_deck/server/features/files/file_service.dart';
 import 'package:host_deck/server/features/files/file_sidecar_executor.dart';
 import 'package:host_deck/server/features/files/file_task_manager.dart';
 import 'package:host_deck/server/features/files/file_task_repository.dart';
+import 'package:host_deck/server/features/firewall/firewall_controller.dart';
+import 'package:host_deck/server/features/firewall/firewall_service.dart';
 import 'package:host_deck/server/features/logs/server_log_controller.dart';
 import 'package:host_deck/server/features/logs/server_log_service.dart';
 import 'package:host_deck/server/features/operation_logs/operation_log_controller.dart';
@@ -308,6 +310,9 @@ class ServerContainer {
     getIt.registerLazySingleton<SystemdService>(
       () => SystemdService(getIt<SshRepository>()),
     );
+    getIt.registerLazySingleton<FirewallService>(
+      () => FirewallService(getIt<SshRepository>()),
+    );
     getIt.registerLazySingleton<SharedSshSessionResolver>(
       () => SharedSshSessionResolver(
         getIt<SshService>(),
@@ -464,6 +469,10 @@ class ServerContainer {
           getIt<SshService>(),
           getIt<FileService>(),
           getIt<FileTaskManager>(),
+        ),
+        firewallController: FirewallController(
+          getIt<SshService>(),
+          getIt<FirewallService>(),
         ),
         operationLogController: OperationLogController(
           getIt<OperationLogRepository>(),

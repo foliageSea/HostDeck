@@ -32,6 +32,7 @@ const categoryOptions: SelectOption[] = [
   { label: '安全浏览器', value: 'secureBrowser' },
   { label: '进程', value: 'process' },
   { label: '系统服务', value: 'systemd' },
+  { label: '防火墙', value: 'firewall' },
 ]
 const statusOptions: SelectOption[] = [
   { label: '全部状态', value: '' },
@@ -48,6 +49,7 @@ const categoryLabels: Record<string, string> = {
   secureBrowser: '安全浏览器',
   process: '进程',
   systemd: '系统服务',
+  firewall: '防火墙',
   server: '保存主机',
 }
 const actionLabels: Record<string, string> = {
@@ -88,6 +90,9 @@ const actionLabels: Record<string, string> = {
   daemonReload: '重载 systemd 配置',
   serviceAction: '服务控制',
   updateUnitFile: '修改 Unit 配置',
+  toggle: '切换防火墙状态',
+  ruleAdd: '新增防火墙规则',
+  ruleDelete: '删除防火墙规则',
   cron_create: '创建定时任务',
   cron_delete: '删除定时任务',
   cron_list: '查看定时任务',

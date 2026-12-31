@@ -575,6 +575,42 @@ List<_OperationPolicy> _policies(
   ),
   _OperationPolicy(
     'POST',
+    r'api/firewall/toggle',
+    'firewall',
+    'toggle',
+    targetResolver: (_, data, _) =>
+        data?['enabled'] == true ? 'enable' : 'disable',
+  ),
+  _OperationPolicy(
+    'POST',
+    r'api/firewall/rules',
+    'firewall',
+    'ruleAdd',
+    targetResolver: (_, data, _) {
+      final action = data?['action']?.toString().trim() ?? 'allow';
+      final target =
+          data?['port']?.toString().trim() ??
+          data?['service']?.toString().trim() ??
+          '';
+      final proto = data?['protocol']?.toString().trim() ?? '';
+      if (target.isEmpty) return action;
+      return proto.isNotEmpty && proto != 'any'
+          ? '$action $target/$proto'
+          : '$action $target';
+    },
+  ),
+  _OperationPolicy(
+    'POST',
+    r'api/firewall/rules/delete',
+    'firewall',
+    'ruleDelete',
+    targetResolver: (_, data, _) =>
+        data?['port']?.toString().trim() ??
+        data?['service']?.toString().trim() ??
+        data?['id']?.toString().trim(),
+  ),
+  _OperationPolicy(
+    'POST',
     r'api/port-forwards',
     'portForward',
     'create',

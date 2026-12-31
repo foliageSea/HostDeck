@@ -22,6 +22,7 @@ export type RuntimeSessionPurpose =
   | 'processManagement'
   | 'portInspection'
   | 'systemd'
+  | 'firewall'
   | 'aiAgent'
 
 export interface RuntimeSessionSummary {

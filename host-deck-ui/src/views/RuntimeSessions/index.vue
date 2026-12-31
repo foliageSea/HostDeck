@@ -67,6 +67,7 @@ const purposeLabels: Record<RuntimeSessionPurpose, string> = {
   processManagement: '进程管理',
   portInspection: '端口占用',
   systemd: '服务管理',
+  firewall: '防火墙',
   aiAgent: 'AI Agent',
 }
 const clientRows = computed<RuntimeClientRow[]>(() => {

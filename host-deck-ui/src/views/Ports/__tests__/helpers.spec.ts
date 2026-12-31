@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FirewallSnapshot } from '@/api/firewall'
 import type { PortForwardRule } from '@/api/port-forward'
 import type { ListeningPort } from '@/api/ports'
 import {
   ensurePortHttpForward,
+  filterFirewallRules,
   filterListeningPorts,
   findMatchingPortForwards,
   formatListeningEndpoint,
   portRowKey,
   resolveForwardTargetHost,
+  resolvePortFirewallStatus,
   sortListeningPorts,
   suggestForwardName,
 } from '../helpers'
@@ -196,6 +199,64 @@ describe('Ports helpers', () => {
       6379, 53, 8080, 9090,
     ])
     expect(portRowKey(samplePorts[0]!)).toBe('tcp-4-0.0.0.0-8080')
+  })
+
+  it('resolves per-port firewall status and filters firewall rules', () => {
+    const fw: FirewallSnapshot = {
+      backend: 'ufw',
+      available: true,
+      active: true,
+      defaultIncoming: 'deny',
+      defaultOutgoing: 'allow',
+      activeZone: null,
+      zones: [],
+      sshPort: 22,
+      sshPortAllowed: true,
+      dockerRunning: true,
+      isRoot: true,
+      usedSudo: false,
+      canManage: true,
+      rules: [
+        {
+          id: '1',
+          backend: 'ufw',
+          kind: 'port',
+          action: 'allow',
+          direction: 'in',
+          port: '8080',
+          protocol: 'tcp',
+          service: null,
+          source: 'Anywhere',
+          ipv6: false,
+          comment: 'Web',
+          raw: '[1] 8080/tcp ALLOW IN Anywhere',
+          isSshProtected: false,
+        },
+        {
+          id: '2',
+          backend: 'ufw',
+          kind: 'port',
+          action: 'deny',
+          direction: 'in',
+          port: '9090',
+          protocol: 'tcp',
+          service: null,
+          source: 'Anywhere',
+          ipv6: false,
+          comment: 'Metrics',
+          raw: '[2] 9090/tcp DENY IN Anywhere',
+          isSshProtected: false,
+        },
+      ],
+    }
+
+    expect(resolvePortFirewallStatus(samplePorts[0]!, fw)).toBe('allowed')
+    expect(resolvePortFirewallStatus(samplePorts[1]!, fw)).toBe('loopback')
+    expect(resolvePortFirewallStatus(samplePorts[3]!, fw)).toBe('blocked')
+    expect(resolvePortFirewallStatus(samplePorts[0]!, { ...fw, active: false })).toBe('inactive')
+
+    expect(filterFirewallRules(fw.rules, { keyword: '', action: 'allow' }).map((r) => r.id)).toEqual(['1'])
+    expect(filterFirewallRules(fw.rules, { keyword: 'metrics', action: 'any' }).map((r) => r.id)).toEqual(['2'])
   })
 
   it('reuses running HTTP forward or starts/creates when needed', async () => {
