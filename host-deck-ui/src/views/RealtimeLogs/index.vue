@@ -9,14 +9,18 @@ import {
   Pause,
   Play,
   RotateCw,
+  Sparkles,
   Trash2,
 } from '@lucide/vue'
 import type { SelectOption } from 'naive-ui'
 import type { RealtimeLogItem } from '@/api/logs'
+import { buildRealtimeLogDiagnosePrompt, openAiDiagnose } from '@/lib/ai-diagnose'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import { useRealtimeLogs } from './useRealtimeLogs'
 import { useServerMetrics } from './useServerMetrics'
 
+const desktopStore = useDesktopStore()
 const settingsStore = useSettingsStore()
 const controller = useRealtimeLogs()
 const metrics = useServerMetrics()
@@ -111,6 +115,25 @@ function handleScroll() {
 
 function togglePaused() {
   controller.setPaused(!controller.paused.value)
+}
+
+function isDiagnosableLog(item: RealtimeLogItem) {
+  const normalized = item.level.toUpperCase()
+  return (
+    normalized === 'SEVERE' ||
+    normalized === 'SHOUT' ||
+    normalized === 'WARNING' ||
+    Boolean(item.error) ||
+    Boolean(item.stackTrace)
+  )
+}
+
+function diagnoseLogEntry(item: RealtimeLogItem) {
+  openAiDiagnose(desktopStore, {
+    source: 'realtime-logs',
+    title: '实时日志报错诊断',
+    prompt: buildRealtimeLogDiagnosePrompt(item),
+  })
 }
 
 function reconnectStreams() {
@@ -252,7 +275,19 @@ watch(autoScroll, (enabled) => {
             item.level.toUpperCase()
           }}</span>
           <span class="log-logger">{{ item.logger }}</span>
-          <span class="log-message">{{ item.message }}</span>
+          <span class="log-message">
+            <span>{{ item.message }}</span>
+            <button
+              v-if="isDiagnosableLog(item)"
+              type="button"
+              class="log-ai-btn"
+              title="交给 AI 诊断此条日志"
+              @click="diagnoseLogEntry(item)"
+            >
+              <Sparkles :size="11" />
+              <span>AI 诊断</span>
+            </button>
+          </span>
         </div>
         <div v-if="item.error" class="log-error">{{ item.error }}</div>
         <pre v-if="item.stackTrace" class="log-stack">{{ item.stackTrace }}</pre>
@@ -428,10 +463,36 @@ watch(autoScroll, (enabled) => {
   white-space: nowrap;
 }
 .log-message {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
   color: #d7dee9;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.log-ai-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--app-primary-color);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.14s ease, background-color 0.14s ease;
+}
+.log-ai-btn:hover {
+  opacity: 1;
+  background: rgba(59, 130, 246, 0.28);
 }
 .log-error,
 .log-stack {

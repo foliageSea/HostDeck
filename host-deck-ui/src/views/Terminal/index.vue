@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Sparkles } from '@lucide/vue'
 import { Folder, Help, Settings, Terminal } from '@vicons/carbon'
 import '@xterm/xterm/css/xterm.css'
 import TerminalCompletionPopover from './components/TerminalCompletionPopover.vue'
 import TerminalSettingsModal from './components/TerminalSettingsModal.vue'
 import TerminalSnippetsModal from './components/TerminalSnippetsModal.vue'
 import { useTerminalSession } from './hooks/useTerminalSession'
+import {
+  buildTerminalDiagnosePrompt,
+  extractTerminalContext,
+  openAiDiagnose,
+} from '@/lib/ai-diagnose'
 import { useSettingsStore } from '@/stores/settings'
 import { useDesktopStore } from '@/stores/desktop'
 import { useSshStore } from '@/stores/ssh'
@@ -105,6 +111,33 @@ function openSettings() {
   showSettings.value = true
 }
 
+function diagnoseWithAi(preferSelection = false) {
+  const selectionText = preferSelection ? selectedText.value.trim() : ''
+  const extracted = selectionText
+    ? { text: selectionText, isSelection: true }
+    : extractTerminalContext(terminal.value, 60)
+
+  if (!extracted.text) {
+    getUiApi().message.info('当前终端暂无可诊断的输出内容。')
+    return
+  }
+
+  showCopyButton.value = false
+  if (preferSelection) {
+    terminal.value?.clearSelection()
+  }
+
+  openAiDiagnose(desktopStore, {
+    source: 'terminal',
+    title: '终端报错排查',
+    prompt: buildTerminalDiagnosePrompt({
+      text: extracted.text,
+      isSelection: extracted.isSelection,
+      cwd: props.cwd,
+    }),
+  })
+}
+
 async function openCurrentDirectory() {
   if (openingCurrentDirectory.value) {
     return
@@ -186,6 +219,23 @@ async function openCurrentDirectory() {
               quaternary
               circle
               size="small"
+              aria-label="交给 AI 诊断终端输出"
+              @click="diagnoseWithAi(false)"
+            >
+              <template #icon>
+                <Sparkles :size="15" />
+              </template>
+            </NButton>
+          </template>
+          交给 AI 诊断（选中文本或最近输出）
+        </NTooltip>
+
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NButton
+              quaternary
+              circle
+              size="small"
               :loading="openingCurrentDirectory"
               aria-label="在文件管理器中打开当前目录"
               @click="openCurrentDirectory"
@@ -254,11 +304,15 @@ async function openCurrentDirectory() {
     <Teleport to="body">
       <div
         v-if="showCopyButton"
-        class="fixed z-[9999] translate-x-[-50%] translate-y-[calc(-100%_-_8px)]"
+        class="fixed z-[9999] flex items-center gap-[6px] translate-x-[-50%] translate-y-[calc(-100%_-_8px)]"
         :style="copyButtonStyle"
         @mousedown.stop
       >
         <NButton size="small" type="primary" @click.stop="copySelection">复制</NButton>
+        <NButton size="small" secondary type="primary" @click.stop="diagnoseWithAi(true)">
+          <template #icon><Sparkles :size="13" /></template>
+          AI 诊断
+        </NButton>
       </div>
     </Teleport>
 

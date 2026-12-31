@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Sparkles } from '@lucide/vue'
 import { dockerApi } from '@/api/docker'
+import { buildDockerLogsDiagnosePrompt, openAiDiagnose } from '@/lib/ai-diagnose'
 import { darkAnsiPalette, lightAnsiPalette, parseAnsi, stripAnsi } from '@/lib/ansi'
 import { getUiApi } from '@/lib/ui'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 
 const props = defineProps<{ connectionId: string; containerId: string; containerName: string }>()
 
+const desktopStore = useDesktopStore()
 const settingsStore = useSettingsStore()
 const logsElement = ref<HTMLElement>()
 const content = ref('')
@@ -110,6 +114,23 @@ async function copyLogs() {
   }
 }
 
+function diagnoseLogs() {
+  const logs = plainLogs.value.trim()
+  if (!logs) {
+    getUiApi().message.info('当前暂无可诊断的容器日志。')
+    return
+  }
+  openAiDiagnose(desktopStore, {
+    source: 'docker-logs',
+    title: `容器 ${props.containerName} 日志分析`,
+    prompt: buildDockerLogsDiagnosePrompt({
+      containerName: props.containerName,
+      containerId: props.containerId,
+      logs,
+    }),
+  })
+}
+
 function downloadLogs() {
   const url = URL.createObjectURL(new Blob([plainLogs.value], { type: 'text/plain;charset=utf-8' }))
   const anchor = document.createElement('a')
@@ -152,6 +173,10 @@ onBeforeUnmount(stopStream)
       <NButton quaternary :loading="refreshing" @click="refreshLogs">重新连接</NButton>
       <NButton quaternary @click="copyLogs">复制</NButton>
       <NButton quaternary @click="downloadLogs">下载</NButton>
+      <NButton secondary type="primary" :disabled="!plainLogs.trim()" @click="diagnoseLogs">
+        <template #icon><Sparkles :size="14" /></template>
+        AI 诊断
+      </NButton>
     </div>
     <NSpin :show="loading" class="docker-log-spinner min-h-0 flex-1 overflow-hidden">
       <pre

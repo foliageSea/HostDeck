@@ -3,9 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import { portForwardApi, type PortForwardRule } from '@/api/port-forward'
 import { Add } from '@vicons/carbon'
-import { ArrowDown, ArrowUp, Box, ChevronDown, Ellipsis, LogIn, RefreshCw, Search } from '@lucide/vue'
-import type { DockerContainer } from '@/api/docker'
+import { ArrowDown, ArrowUp, Box, ChevronDown, Ellipsis, LogIn, RefreshCw, Search, Sparkles } from '@lucide/vue'
+import { dockerApi, type DockerContainer } from '@/api/docker'
 import CopyableText from '@/components/common/CopyableText.vue'
+import {
+  buildDockerContainerDiagnosePrompt,
+  isAbnormalDockerContainer,
+  openAiDiagnose,
+} from '@/lib/ai-diagnose'
 import type { DockerViewController } from '../hooks/useDockerView'
 import { getContainerStatusPresentation, parseContainerHostPort } from '../hooks/dockerViewHelpers'
 import { useContainerListStats } from '../hooks/useContainerListStats'
@@ -13,13 +18,16 @@ import DockerTabToolbar from './DockerTabToolbar.vue'
 import { parseDockerHttpPort } from '../hooks/dockerPortForward'
 import { resolvePortForwardHttpUrl } from '@/lib/egress-host'
 import { getUiApi } from '@/lib/ui'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 
 const props = defineProps<{
   controller: DockerViewController
 }>()
 
+const desktopStore = useDesktopStore()
 const settingsStore = useSettingsStore()
+const diagnosingContainerId = ref<string | null>(null)
 
 const documentVisibility = useDocumentVisibility()
 const runningContainerIds = computed(() =>
@@ -198,6 +206,29 @@ function handleContainerRowMoreAction(container: DockerContainer, key: string) {
   }
 }
 
+async function diagnoseContainer(container: DockerContainer) {
+  const connectionId = props.controller.activeConnectionId
+  diagnosingContainerId.value = container.id
+  let recentLogs = ''
+  if (connectionId) {
+    try {
+      const snapshot = await dockerApi.getContainerLogs(connectionId, container.id, {
+        tail: 80,
+        timestamps: true,
+      })
+      recentLogs = snapshot.events.map((event) => event.text).join('')
+    } catch {
+      // Proceed with container metadata even if logs cannot be fetched.
+    }
+  }
+  diagnosingContainerId.value = null
+  openAiDiagnose(desktopStore, {
+    source: 'docker',
+    title: `容器 ${container.name} 异常诊断`,
+    prompt: buildDockerContainerDiagnosePrompt({ container, recentLogs }),
+  })
+}
+
 function toggleContainerState(container: DockerContainer) {
   props.controller.confirmContainerAction(
     container,
@@ -368,6 +399,17 @@ function isPaused(container: DockerContainer) {
                 >
               </div>
             </NTooltip>
+            <NButton
+              v-if="isAbnormalDockerContainer(container)"
+              size="tiny"
+              secondary
+              type="warning"
+              :loading="diagnosingContainerId === container.id"
+              @click="diagnoseContainer(container)"
+            >
+              <template #icon><Sparkles :size="12" /></template>
+              AI 诊断
+            </NButton>
           </div>
 
           <div class="container-card__metadata">

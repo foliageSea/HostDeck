@@ -36,6 +36,7 @@ import {
   type AiAgentRunStep,
 } from '@/api/ai-agent'
 import { getUiApi } from '@/lib/ui'
+import type { AiDiagnoseRequest } from '@/lib/ai-diagnose'
 import { MAX_SELECTED_SKILLS, useAiAgentStore } from '@/stores/ai-agent'
 import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
@@ -85,7 +86,11 @@ const ESCAPE_BLOCKING_SELECTOR = [
   '.n-image-preview-overlay',
 ].join(', ')
 
-const props = defineProps<{ windowId?: string }>()
+const props = defineProps<{
+  windowId?: string
+  diagnoseRequest?: AiDiagnoseRequest
+  diagnoseToken?: number
+}>()
 
 const agentStore = useAiAgentStore()
 const desktopStore = useDesktopStore()
@@ -138,6 +143,8 @@ const editingConversationId = ref<string | null>(null)
 const editingTitle = ref('')
 const savingConversationId = ref<string | null>(null)
 const switchingModel = ref(false)
+const pendingDiagnose = ref<{ request: AiDiagnoseRequest; token: number } | null>(null)
+let lastHandledDiagnoseToken = 0
 
 const hostLabel = computed(() => {
   const host = sshStore.host.trim() || '当前主机'
@@ -785,6 +792,69 @@ watch(
 function focusComposer() {
   rootElement.value?.querySelector<HTMLTextAreaElement>('.agent-composer-input textarea')?.focus()
 }
+
+async function consumePendingDiagnose() {
+  const entry = pendingDiagnose.value
+  const connectionId = sshStore.connectionId
+  if (!entry || !connectionId || !settings.value) return
+  if (entry.token === lastHandledDiagnoseToken) {
+    pendingDiagnose.value = null
+    return
+  }
+
+  lastHandledDiagnoseToken = entry.token
+  pendingDiagnose.value = null
+
+  agentStore.setRunMode('agent')
+  const prompt = entry.request.prompt.trim()
+  if (!prompt) return
+
+  const canAutoSend =
+    entry.request.autoSend !== false &&
+    Boolean(settings.value.hasCredentials) &&
+    !running.value
+
+  if (!canAutoSend) {
+    input.value = prompt
+    window.setTimeout(focusComposer, 32)
+    if (!settings.value.hasCredentials) {
+      getUiApi().message.info(`已带入「${entry.request.title}」上下文，请先配置 AI 模型后发送。`)
+    } else if (running.value) {
+      getUiApi().message.info(`已将「${entry.request.title}」上下文填入输入框，当前任务完成后可发送。`)
+    }
+    return
+  }
+
+  try {
+    if (messages.value.length > 0) {
+      await agentStore.createConversation(connectionId)
+    }
+    input.value = ''
+    imageAttachments.value = []
+    await agentStore.startRun(prompt, connectionId, [])
+  } catch {
+    input.value = prompt
+  }
+}
+
+watch(
+  () => [props.diagnoseRequest, props.diagnoseToken] as const,
+  ([request, token]) => {
+    if (!request || !token || token === lastHandledDiagnoseToken) return
+    pendingDiagnose.value = { request, token }
+    void consumePendingDiagnose()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [settings.value, sshStore.connectionId] as const,
+  () => {
+    if (pendingDiagnose.value) {
+      void consumePendingDiagnose()
+    }
+  },
+)
 
 watch(
   () => desktopStore.activeWindowId,

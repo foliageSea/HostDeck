@@ -12,6 +12,7 @@ import {
   ScrollText,
   ShieldAlert,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Terminal,
   X,
@@ -24,7 +25,9 @@ import {
   type SystemdUnitFileContent,
   type SystemdUnitSummary,
 } from '@/api/systemd'
+import { buildSystemdDiagnosePrompt, openAiDiagnose } from '@/lib/ai-diagnose'
 import { getUiApi } from '@/lib/ui'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import SystemdLogsTab from './SystemdLogsTab.vue'
 import {
@@ -55,10 +58,12 @@ const emit = defineEmits<{
   unitSaved: []
 }>()
 
+const desktopStore = useDesktopStore()
 const settingsStore = useSettingsStore()
 
 const activeTab = ref<InspectorTab>('overview')
 const logPriorityPreset = ref<string | undefined>(undefined)
+const diagnosing = ref(false)
 
 const unitFile = ref<SystemdUnitFileContent | null>(null)
 const unitFileLoading = ref(false)
@@ -157,6 +162,35 @@ async function saveUnitFile() {
 function inspectErrorLogs() {
   logPriorityPreset.value = 'err'
   activeTab.value = 'logs'
+}
+
+async function diagnoseFailedService() {
+  if (!props.unit) return
+  diagnosing.value = true
+  let recentErrorLogs = ''
+  if (props.connectionId) {
+    try {
+      const logSnap = await systemdApi.getLogs(props.connectionId, props.unit.name, {
+        scope: props.scope,
+        lines: 60,
+        priority: 'err',
+      })
+      recentErrorLogs = logSnap.content
+    } catch {
+      // Fall back to detail metadata if journalctl fails.
+    }
+  }
+  diagnosing.value = false
+  openAiDiagnose(desktopStore, {
+    source: 'systemd',
+    title: `服务 ${props.unit.name} 异常诊断`,
+    prompt: buildSystemdDiagnosePrompt({
+      unit: props.unit,
+      detail: props.detail,
+      scope: props.scope,
+      recentErrorLogs,
+    }),
+  })
 }
 
 async function copyText(text: string, label: string) {
@@ -329,9 +363,21 @@ async function copyText(text: string, label: string) {
                   服务处于失败状态{{ detail?.result ? `（${detail.result}）` : '' }}
                 </div>
               </div>
-              <NButton size="tiny" type="error" secondary @click="inspectErrorLogs">
-                查看错误日志
-              </NButton>
+              <div class="flex flex-none items-center gap-[6px]">
+                <NButton size="tiny" type="error" secondary @click="inspectErrorLogs">
+                  错误日志
+                </NButton>
+                <NButton
+                  size="tiny"
+                  type="primary"
+                  secondary
+                  :loading="diagnosing"
+                  @click="diagnoseFailedService"
+                >
+                  <template #icon><Sparkles :size="12" /></template>
+                  AI 诊断
+                </NButton>
+              </div>
             </div>
 
             <div v-if="!canManage" class="readonly-banner">

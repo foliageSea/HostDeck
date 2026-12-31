@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
+  AlertTriangle,
   Clock3,
   Cpu,
   Eye,
@@ -10,6 +11,7 @@ import {
   MemoryStick,
   Network,
   Server,
+  Sparkles,
   User,
 } from '@lucide/vue'
 import { LineChart } from 'echarts/charts'
@@ -19,6 +21,12 @@ import type { EChartsOption } from 'echarts'
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
 import { systemApi, type MonitorResponse } from '@/api/system'
+import {
+  buildDashboardDiagnosePrompt,
+  detectDashboardAnomalies,
+  openAiDiagnose,
+} from '@/lib/ai-diagnose'
+import { useDesktopStore } from '@/stores/desktop'
 import { useSettingsStore } from '@/stores/settings'
 import { useSshStore } from '@/stores/ssh'
 
@@ -32,6 +40,7 @@ const props = defineProps<{
   viewRequestId?: number
 }>()
 
+const desktopStore = useDesktopStore()
 const sshStore = useSshStore()
 const settingsStore = useSettingsStore()
 
@@ -95,6 +104,35 @@ const disks = computed(() => currentSample.value?.disks ?? [])
 const hasRootDisk = computed(() => disks.value.some((disk) => disk.mountpoint === '/'))
 const uploadSpeed = computed(() => currentSample.value?.network?.uploadSpeed ?? 0)
 const downloadSpeed = computed(() => currentSample.value?.network?.downloadSpeed ?? 0)
+const anomalies = computed(() =>
+  currentSample.value
+    ? detectDashboardAnomalies({
+        cpuUsage: cpuUsagePercent.value,
+        ramPercent: ramUsagePercent.value,
+        disks: disks.value,
+        rootDiskPercent: rootDiskPercent.value,
+      })
+    : [],
+)
+const hasCriticalAnomaly = computed(() =>
+  anomalies.value.some((item) => item.severity === 'error'),
+)
+
+function diagnosePerformance() {
+  openAiDiagnose(desktopStore, {
+    source: 'dashboard',
+    title: anomalies.value.length ? '系统资源飙高诊断' : '系统性能体检',
+    prompt: buildDashboardDiagnosePrompt({
+      hostname: systemInfo.value?.hostname,
+      distribution: systemInfo.value?.distribution,
+      cpuUsage: cpuUsagePercent.value,
+      cpuLoad: cpuLoad.value,
+      ramPercent: ramUsagePercent.value,
+      ramDetail: ramDetail.value,
+      anomalies: anomalies.value,
+    }),
+  })
+}
 const latestUpdateText = computed(() => {
   if (!lastUpdatedAt.value) {
     return '等待采样中'
@@ -499,7 +537,52 @@ function createChartOption(config: {
       </NAlert>
     </div>
 
+    <div
+      v-if="anomalies.length"
+      class="mb-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[12px] px-[14px] py-[9px]"
+      :class="
+        hasCriticalAnomaly
+          ? 'bg-[rgba(239,68,68,0.12)] text-[#dc2626] dark:text-[#fca5a5]'
+          : 'bg-[rgba(245,158,11,0.12)] text-[#b45309] dark:text-[#fbbf24]'
+      "
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-[8px] text-[12px] font-600">
+        <AlertTriangle :size="15" class="flex-none" />
+        <span>资源水位偏高：</span>
+        <NTag
+          v-for="item in anomalies"
+          :key="item.label"
+          size="small"
+          :bordered="false"
+          :type="item.severity === 'error' ? 'error' : 'warning'"
+        >
+          {{ item.label }}
+        </NTag>
+      </div>
+      <NButton
+        size="small"
+        :type="hasCriticalAnomaly ? 'error' : 'warning'"
+        secondary
+        @click="diagnosePerformance"
+      >
+        <template #icon><Sparkles :size="13" /></template>
+        交给 AI 诊断
+      </NButton>
+    </div>
+
     <NTabs v-model:value="activeTab" type="line" animated class="dashboard-tabs">
+      <template #suffix>
+        <NButton
+          v-if="currentSample && !anomalies.length"
+          size="tiny"
+          quaternary
+          type="primary"
+          @click="diagnosePerformance"
+        >
+          <template #icon><Sparkles :size="13" /></template>
+          AI 性能诊断
+        </NButton>
+      </template>
       <NTabPane name="host" tab="主机信息">
         <div class="host-info" :class="{ 'host-info-dark': settingsStore.isDark }">
           <section class="host-card host-card-wide" aria-labelledby="host-overview-title">
